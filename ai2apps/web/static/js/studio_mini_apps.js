@@ -243,6 +243,7 @@
     function clearPendingSetup(studioId) { localStorage.removeItem(setupStorageKey(studioId)); }
 
     const PACKAGE_FRAME_SELECTORS = [
+        '[data-ai2apps-mini-app-frame]',
         '.ra-package-mini-app-frame',
         '.vs-package-mini-app-frame',
         '.is-package-mini-app-frame',
@@ -267,12 +268,13 @@
     window.addEventListener('message', handlePackageMiniAppResize);
 
     const mountedFrames = new Map();
+    const avatarPreviewSnapshots = new Map();
     const channels = new WeakMap();
     const mediaCapabilities = new Set(['video.avatar_generation', 'audio.detailed_transcription', 'audio.source_separation',
         'media.video_subtitles', 'media.video_audio_translation',
         'audio.speaker_voice_replacement', 'media.video_speaker_voice_replacement']);
     const audioGenerationCapabilities = new Set(['audio.music_generation', 'audio.sound_effects_generation', 'audio.song_generation']);
-    const setupCapabilities = new Set([...mediaCapabilities, ...audioGenerationCapabilities, 'audio.voice_clone', 'image.frozen_time.da', 'image.frozen_time.vggt']);
+    const setupCapabilities = new Set(['avatar.asset_creation','avatar.live','video.lip_sync',...mediaCapabilities, ...audioGenerationCapabilities, 'audio.voice_clone', 'image.frozen_time.da', 'image.frozen_time.vggt']);
     const progressCapabilities = new Set([
         'video.avatar_generation',
         'media.video_subtitles',
@@ -294,19 +296,58 @@
         let closed = false;
         let busy = false;
         let avatarJobsState = "";
+        let avatarWorkspaceProbe = null;
         const downloads = new Set();
         const mobileDialogs = new Set();
         const progressSources = new Set();
-        let audioRecorder = null;
+        let audioRecorder = null,avatarLiveCapture=null,avatarLiveSession=null,avatarPreviewSession=null;
+        const base = `/v1/platform/studios/${encodeURIComponent(binding.studioId)}/mini-app-mounts/${encodeURIComponent(binding.mountId)}`;
+        const lamDock=binding.miniAppId==='ai2apps.avatar.gaussian3d'&&window.createLamDock?.(base+'/avatar/workspace/web-renderer');
+        lamDock?.preload?.();
+        const lamPosters=new Map();
+        let lamSelection='',coverFlight=null;
+        function showLamCover(id){
+            if(!/^avasset_[a-f0-9]{32}$/.test(id))return Promise.reject(Error('Invalid Gaussian asset'));
+            if(id===lamSelection && coverFlight)return coverFlight;
+            lamSelection=id;
+            const display=blob=>{
+                if(active() && lamSelection===id)avatarPreview({activate:true,blob,static:true,loading:false,error:''});
+            };
+            const cached=lamPosters.get(id);
+            if(cached){display(cached);coverFlight=Promise.resolve();}
+            else{
+                avatarPreview({activate:true,loading:true,error:''});
+                coverFlight=fetch(base+'/avatar/workspace/assets/'+id+'/preview',{credentials:'same-origin',cache:'no-store',signal:abort.signal})
+                    .then(response=>{if(!response.ok)throw Error('Avatar cover unavailable');return response.blob();}).then(display)
+                    .catch(error=>{if(lamSelection===id){coverFlight=null;avatarPreview({loading:false,error:error.message});}throw error;});
+            }
+            return coverFlight;
+        }
+        const avatarPreview=value=>{
+            const previous=avatarPreviewSnapshots.get(binding.studioId);
+            const detail={studioId:binding.studioId,mountId:src,...value};
+            if(value.clear){if(previous?.mountId===src)avatarPreviewSnapshots.delete(binding.studioId);}
+            else{
+                if(previous&&previous.mountId!==src&&!value.activate)return;
+                const next={...(previous?.mountId===src?previous:{}),...detail,activate:true};
+                if(value.static&&value.blob)next.staticBlob=value.blob;
+                avatarPreviewSnapshots.set(binding.studioId,next);
+            }
+            window.dispatchEvent(new CustomEvent('ai2apps:studio-avatar-preview',{detail}));
+        };
         let audioGenerationJob = null, audioGenerationCancelRequested = false;
         let audioGenerationAbort = null, llmAbort = null;
         let webPollTimer = null;
         const abort = new AbortController();
         const active = () => !closed && frame.isConnected && frame.src === src && frame.contentWindow === source;
         const close = () => {
-            closed = true; abort.abort(); audioGenerationAbort?.abort(); llmAbort?.abort();
+            lamDock?.close?.();closed = true; abort.abort(); audioGenerationAbort?.abort(); llmAbort?.abort();
             clearTimeout(webPollTimer);
             mobileDialogs.forEach(dialog=>dialog.remove());mobileDialogs.clear();
+            if(avatarLiveCapture){avatarLiveCapture.stop();avatarLiveCapture=null;if(avatarLiveSession)fetch(`${base}/avatar/workspace/sessions/${encodeURIComponent(avatarLiveSession)}/stop`,{method:'POST',credentials:'same-origin',keepalive:true}).catch(()=>{});avatarLiveSession=null;}
+            avatarPreview({clear:true});
+            if(avatarPreviewSession)fetch(`${base}/avatar/workspace/previews/${encodeURIComponent(avatarPreviewSession)}/stop`,{method:'POST',credentials:'same-origin',keepalive:true}).catch(()=>{});
+            avatarPreviewSession=null;
             audioRecorder?.dispose();
             progressSources.forEach(source => source.close()); progressSources.clear();
             channel.port1.close(); observer.disconnect(); localeObserver.disconnect();
@@ -322,7 +363,7 @@
         observer.observe(document.documentElement, {childList: true, subtree: true});
         frame.addEventListener('load', revoke);
         channels.set(frame, close);
-        const base = `/v1/platform/studios/${encodeURIComponent(binding.studioId)}/mini-app-mounts/${encodeURIComponent(binding.mountId)}`;
+
         const webTasks = new Set();
         let webEvents = null;
         const webTaskRefresh = new Map();
@@ -380,8 +421,27 @@
             const request = message.data;
             let progressSource = null;
             if (!active()) { close(); return; }
+            // Local display messages may only reuse pixels already fetched by this mount.
+            if(request?.type==='lam-display' && lamDock){
+                if(request.kind==='list'){lamDock.preload();return;}
+                if(request.kind==='settings'){lamDock.set(request.assetId,request.values);return;}
+                if(request.kind==='stop'){lamSelection='';coverFlight=null;lamDock.close();}
+                return;
+            }
             if (!Number.isSafeInteger(request?.id) || request.id < 1) return;
             const reply = value => { if (active()) channel.port1.postMessage({id: request.id, ...value}); };
+            if(request.type==='lam-open' && lamDock){
+                // Both resource URLs authorize the live mount on the server. Parallel local
+                // preview traffic must not wait on the unrelated draft and job queue.
+                try{
+                    const id=request.assetId;
+                    await showLamCover(id);
+                    if(!active() || lamSelection!==id)throw Error('Preview closed');
+                    await lamDock.open(id,base+'/avatar/workspace/assets/'+id+'/web/rig.zip',request.settings);
+                    reply({value:{ok:true}});
+                }catch(error){reply({error:error.message});}
+                return;
+            }
             if (request.operation === 'llm.cancel') { llmAbort?.abort(); reply({value:{cancelled:!!llmAbort}}); return; }
             if (request.operation === 'audio-generation.cancel') {
                 // A private channel may cancel only its own in-flight generation.
@@ -400,9 +460,13 @@
             try {
                 // Revalidate actor, live mount and signed declaration for every operation,
                 // including draft access; the iframe never receives session credentials.
-                const probe = await payload(await fetch(`${base}/capabilities`, {
-                    credentials: 'same-origin', cache: 'no-store', signal: abort.signal,
+                // Reuse display declarations for high-frequency preview traffic.
+                // The scoped frame/control endpoint still authorizes every request.
+                const previewFastPath=['avatar.workspace.preview.frame','avatar.workspace.preview.control'].includes(request.operation)&&avatarWorkspaceProbe;
+                const probe=previewFastPath?avatarWorkspaceProbe:await payload(await fetch(`${base}/capabilities`,{
+                    credentials:'same-origin',cache:'no-store',signal:abort.signal,
                 }));
+                if(request.operation.startsWith('avatar.workspace.'))avatarWorkspaceProbe=probe;
                 if (!active()) return;
                 if (request.operation === 'device.location') {
                     if(!probe.items?.some(item=>item.capability==='device.location'&&item.ready)) throw new Error('device.location is not declared');
@@ -681,12 +745,123 @@
                         reply({value:result});
                     } else throw new Error('Unknown Frozen Time operation');
                 }
+                else if (request.operation.startsWith('avatar.workspace.')) {
+                    const operation = request.operation.slice('avatar.workspace.'.length);
+                    const capability = (operation.startsWith('live.')||operation.startsWith('preview.')&&operation!=='preview.show'&&operation!=='preview.hide') ? 'avatar.live' : 'avatar.asset_creation';
+                    if (!['ai2apps.video-studio','ai2apps.imagine-studio'].includes(binding.studioId) || !probe.items?.some(item => item.capability === 'avatar.workspace') || !probe.items?.some(item => item.capability === capability)) throw new Error('Capability is not allowed');
+                    const endpoint = `${base}/avatar/workspace`;
+                    const identifier = value => {
+                        if (typeof value !== 'string' || !/^(avasset_|avlive_)[a-f0-9]{32}$/.test(value)) throw new Error('Invalid avatar identifier');
+                        return encodeURIComponent(value);
+                    };
+                    let url = endpoint, method = 'GET', body, binary = false;
+                    if(operation==='preview.hide'){lamSelection='';coverFlight=null;lamDock?.close?.();avatarPreview({clear:true});reply({value:{hidden:true}});return;}
+                    if(operation==='preview.stop'&&request.sessionId!==avatarPreviewSession)throw Error('Preview does not belong to this view');
+                    if(['preview.frame','preview.control'].includes(operation)&&request.sessionId!==avatarPreviewSession)throw Error('Preview does not belong to this view');
+                    if (operation === 'state') {}
+                    else if (operation === 'draft' || operation === 'import') {
+                        if (!(request.file instanceof Blob) || !request.file.size || request.file.size > (operation === 'import' ? 64 : 20) * 1024 * 1024) throw new Error('Invalid avatar upload');
+                        body = new FormData(); body.append('file', request.file, request.file.name || 'avatar');
+                        body.append('name', request.name || 'Avatar'); body.append('idempotency_key', request.idempotencyKey || '');
+                        body.append('kind', operation === 'import' ? 'bundle' : 'photo');
+                        method = 'POST'; url += '/assets';
+                    } else if (operation === 'copy-photo') {
+                        method='POST';url+=`/assets/${identifier(request.assetId)}/copy-photo`;body=new FormData();body.append('idempotency_key',request.idempotencyKey||'');
+                    } else if(operation==='rename'){
+                        method='PATCH';url+=`/assets/${identifier(request.assetId)}`;body=JSON.stringify({name:request.name,expectedRevision:request.expectedRevision});
+                    } else if(operation==='preview.start'){
+                        if(avatarPreviewSession)throw Error('Stop the current preview first');
+                        method='POST';url+='/previews';body=JSON.stringify({assetId:request.assetId,modelId:request.modelId,idempotencyKey:request.idempotencyKey,expression:request.expression,intensity:request.intensity,blink:request.blink,nod:request.nod});
+                    } else if(operation==='preview.stop'){
+                        method='POST';url+=`/previews/${identifier(request.sessionId)}/stop`;
+                    } else if(operation==='preview.control'){
+                        method='POST';url+=`/previews/${identifier(request.sessionId)}/control`;body=JSON.stringify({channel:request.channel,values:request.values});
+                    } else if(operation==='preview.show'){
+                        url+=`/assets/${identifier(request.assetId)}/preview`;binary=true;
+                    } else if(operation==='preview.frame'){
+                        url+=`/sessions/${identifier(request.sessionId)}/frame`;binary=true;
+                    } else if (operation === 'build') {
+                        method = 'POST'; url += `/assets/${identifier(request.assetId)}/build`;
+                        body = JSON.stringify({modelId:request.modelId});
+                    } else if (operation === 'audio.save') {
+                        if (!(request.audio instanceof Blob)||!request.audio.size||request.audio.size>100*1024*1024)throw new Error('Invalid audio input');
+                        method='POST';url+='/audio';body=new FormData();body.append('file',request.audio,request.audio.name||'speech');
+                    } else if (operation === 'audio.read') {
+                        if(!/^avaudio_[a-f0-9]{32}$/.test(request.audioId||''))throw new Error('Invalid audio draft');
+                        url+=`/audio/${encodeURIComponent(request.audioId)}`;binary=true;
+                    } else if (operation === 'video.generate') {
+                        if(!/^avaudio_[a-f0-9]{32}$/.test(request.audioId||'')&&(!(request.audio instanceof Blob)||!request.audio.size||request.audio.size>100*1024*1024))throw new Error('Choose driving audio');
+                        identifier(request.assetId);method='POST';url+='/videos';body=new FormData();
+                        if(request.audioId)body.append('audio_id',request.audioId);else body.append('audio',request.audio,request.audio.name||'speech');
+                        for(const [field,value] of Object.entries({asset_id:request.assetId,model_id:request.modelId,refiner_id:request.refinerId,idempotency_key:request.idempotencyKey,background:request.background||'white',framing:request.framing||'auto',expression:request.expression||'neutral',intensity:request.intensity??.6,blink:request.blink??true,nod:request.nod??true}))body.append(field,value??'');
+                    } else if (operation === 'delete') {method='DELETE';url+=`/assets/${identifier(request.assetId)}`;}
+                    else if (operation === 'image') {url+=`/assets/${identifier(request.assetId)}/${request.kind==='portrait'?'portrait':'preview'}`;binary=true;}
+                    else if(operation==='background.save'){
+                        if(!(request.file instanceof Blob)||!request.file.size||request.file.size>200*1024*1024)throw Error('Invalid background file');
+                        method='POST';url+=`/assets/${identifier(request.assetId)}/backgrounds`;body=new FormData();body.append('file',request.file,request.file.name||'background');
+                    }
+                    else if (operation === 'live.start') {
+                        method='POST';url+='/sessions';body=JSON.stringify({assetId:request.assetId,modelId:request.modelId,idempotencyKey:request.idempotencyKey,...Object.fromEntries(['canvas','mouthSmoothing','backgroundId'].filter(k=>request[k]!=null).map(k=>[k,request[k]])),driver:request.driver||'idle',background:request.background||'green',fps:['audio','phonetic'].includes(request.driver)?25:request.fps||30,...(['audio','phonetic'].includes(request.driver)?{refinerId:request.refinerId,bufferMs:request.bufferMs??(request.driver==='phonetic'?200:500),syncAudio:request.driver==='phonetic'?request.syncAudio!==false:true,speechNod:request.driver==='phonetic'&&request.speechNod===true,expression:request.expression||'neutral',intensity:request.intensity??.6}:{})});
+                    } else if (operation === 'live.stop') {avatarLiveCapture?.stop();avatarLiveCapture=null;avatarLiveSession=null;method='POST';url+=`/sessions/${identifier(request.sessionId)}/stop`;}
+                    else if (operation === 'live.frame' || operation === 'live.output' || operation === 'live.open') {url+=`/sessions/${identifier(request.sessionId)}/${operation==='live.frame'?'frame':'output'}`;binary=operation==='live.frame';}
+                    else if(operation==='gestures.models'){url+='/gesture-models';}
+                    else if(operation==='gestures.list'){url+=`/assets/${identifier(request.assetId)}/gestures`;}
+                    else if(operation==='gestures.generate'){method='POST';url+=`/assets/${identifier(request.assetId)}/gestures`;body=JSON.stringify({modelId:request.modelId,action:request.action,idempotencyKey:request.idempotencyKey});}
+                    else if(['gestures.prepare','gestures.accept'].includes(operation)){if(!/^gesture_[a-f0-9]{32}$/.test(request.gestureId||''))throw Error('Invalid gesture');method='POST';url+=`/assets/${identifier(request.assetId)}/gestures/${request.gestureId}/${operation.split('.')[1]}`;}
+                    else if(operation==='gestures.play'){method='POST';url+=`/sessions/${identifier(request.sessionId)}/gesture`;body=JSON.stringify({assetId:request.assetId,gestureId:request.gestureId});}
+                    else if(operation==='devices.status'){url+='/devices';}
+                    else if(operation==='devices.setup'){method='POST';url+='/devices/setup';}
+                    else if(['devices.start','devices.stop'].includes(operation)){method='POST';url+=`/sessions/${identifier(request.sessionId)}/devices/${operation==='devices.start'?'start':'stop'}`;}
+                    else if(operation==='live.microphone'){identifier(request.sessionId);}else throw new Error('Unknown avatar workspace operation');
+                    if(operation==='live.microphone'){
+                        const sessionId=identifier(request.sessionId);
+                        if(avatarLiveCapture)throw Error('Microphone already streaming');
+                        avatarLiveSession=request.sessionId;
+                        const stop=()=>{avatarLiveCapture?.stop();avatarLiveCapture=null;const stopped=fetch(`${endpoint}/sessions/${sessionId}/stop`,{method:'POST',credentials:'same-origin'}).catch(()=>{});avatarLiveSession=null;return stopped;};
+                        try{
+                        const warmupDeadline=Date.now()+180000;let chunkMs=2000,inputKey=null;
+                        while(true){
+                            if(!active()||abort.signal.aborted)throw Error('Microphone startup cancelled');
+                            const input=await payload(await fetch(`${endpoint}/sessions/${sessionId}/input-status`,{credentials:'same-origin',cache:'no-store',signal:abort.signal}));
+                            if(input.ready){chunkMs=input.chunkMs||2000;inputKey=input.inputKey;break;}
+                            if(['failed','stopped','interrupted'].includes(input.status))throw Error(input.error?.message||'Live model preparation failed');
+                            if(Date.now()>warmupDeadline)throw Error('Live model preparation timed out');
+                            await new Promise(resolve=>setTimeout(resolve,500));
+                        }
+                        if(!window.AI2AppsAvatarLiveCapture)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/admin/static/js/avatar_live_capture.js';script.onload=resolve;script.onerror=()=>reject(Error('Microphone capture unavailable'));document.head.append(script);});
+                        if(chunkMs===20&&!window.AI2AppsAvatarRealtimeCapture)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/admin/static/js/avatar_realtime_capture.js';script.onload=resolve;script.onerror=()=>reject(Error('Realtime microphone capture unavailable'));document.head.append(script);});
+                        const Capture=chunkMs===20?window.AI2AppsAvatarRealtimeCapture:window.AI2AppsAvatarLiveCapture;
+                        let inputUrl=null;
+                        if(chunkMs===20){
+                            if(typeof inputKey!=='string'||!inputKey)throw Error('Realtime input authorization unavailable');
+                            const target=new URL(`/v1/platform/studios/avatar-input/${sessionId}/stream`,location.origin);target.protocol=location.protocol==='https:'?'wss:':'ws:';target.searchParams.set('key',inputKey);inputUrl=target.href;
+                        }
+                        avatarLiveCapture=new Capture(async(sequence,audio)=>{const body=new FormData();body.append('sequence',sequence);body.append('audio',audio,'chunk.wav');return payload(await fetch(`${endpoint}/sessions/${sessionId}/audio`,{method:'POST',credentials:'same-origin',body}));},error=>{if(active())channel.port1.postMessage({type:'ai2apps:avatar-live-error',message:String(error.message||error)});stop();},inputUrl);
+                        await avatarLiveCapture.start();}catch(error){await stop();throw error;}reply({value:{streaming:true}});return;
+                    }
+                    if(operation==='preview.show')avatarPreview({activate:true,loading:true,error:''});
+                    let response;try{response=await fetch(url,{method,credentials:'same-origin',cache:'no-store',headers:body && !(body instanceof FormData)?{'Content-Type':'application/json'}:undefined,body,signal:abort.signal});}catch(error){if(operation==='preview.show'&&active())avatarPreview({loading:false,error:'Unable to load avatar preview. Please reopen the avatar.'});throw error;}
+                    if (binary) {if(!response.ok){if(operation==='preview.show')avatarPreview({loading:false,error:'Avatar preview unavailable (HTTP '+response.status+')'});throw new Error('Avatar image is not available yet');}const blob=await response.blob();
+                        if(lamDock && operation==='image' && request.kind==='preview'){
+                            if(lamPosters.size>=12)lamPosters.delete(lamPosters.keys().next().value);
+                            lamPosters.set(request.assetId,blob);
+                        }
+                        if(operation==='preview.show'||operation==='preview.frame'){avatarPreview({blob,activate:operation==='preview.show',static:operation==='preview.show',loading:false,error:''});reply({value:{shown:true}});}else reply({value:blob});}
+                    else {
+                        const value=await payload(response);
+                        if(operation==='preview.start'){avatarPreviewSession=value.id;avatarPreview({activate:true,loading:true,error:''});}
+                        if(operation==='preview.stop'){avatarPreviewSession=null;const poster=avatarPreviewSnapshots.get(binding.studioId)?.staticBlob;avatarPreview({...(poster?{blob:poster}:{}),loading:false,error:''});}
+                        if(operation==='build'||operation==='delete'||operation==='video.generate')window.dispatchEvent(new CustomEvent('ai2apps:studio-output',{detail:{studioId:binding.studioId,miniAppId:binding.miniAppId}}));
+                        if(operation==='live.output'||operation==='live.open') {const target=new URL(value.path,window.location.origin);if(target.origin!==window.location.origin||!target.pathname.startsWith('/v1/platform/studios/avatar-output/'))throw Error('Invalid live output URL');if(operation==='live.open')target.searchParams.delete('clean');value.url=target.href;delete value.path;if(operation==='live.open')window.open(value.url,'ai2apps-avatar-output','popup,width=960,height=640,noopener');}
+                        reply({value});
+                    }
+                }
                 else if (request.operation === 'avatar.input.read') {
-                    if (binding.studioId !== 'ai2apps.video-studio' || !probe.items?.some(item => item.capability === 'video.avatar_generation')) throw new Error('Capability is not allowed');
+                    if (!['ai2apps.video-studio','ai2apps.imagine-studio'].includes(binding.studioId) || !probe.items?.some(item => ['video.avatar_generation','avatar.workspace'].includes(item.capability))) throw new Error('Capability is not allowed');
                     reply({value: await readAvatarInput(request, abort.signal)});
                 }
                 else if (['avatar.models', 'avatar.jobs', 'avatar.cancel', 'avatar.retry'].includes(request.operation)) {
-                    if (!probe.items?.some(item => item.capability === 'video.avatar_generation')) throw new Error('Capability is not allowed');
+                    if (!probe.items?.some(item => item.capability === 'video.avatar_generation' || (request.operation !== 'avatar.models' && item.capability === 'avatar.workspace'))) throw new Error('Capability is not allowed');
                     let suffix = request.operation === 'avatar.models' ? 'models' : 'jobs';
                     const cancelling = ['avatar.cancel', 'avatar.retry'].includes(request.operation);
                     if (cancelling) {
@@ -924,10 +1099,11 @@
                 }
             }
         };
-        source.postMessage({type: 'ai2apps:studio-connected', version: 1, mobile:!!window.AI2APPS_MOBILE_SURFACE||!!frame.closest('.sm-mobile,.aib-mobile'), locale: document.documentElement.lang || 'en'}, '*', [channel.port2]);
+        source.postMessage({type: 'ai2apps:studio-connected', version: 1, lamDock:!!lamDock, mobile:!!window.AI2APPS_MOBILE_SURFACE||!!frame.closest('.sm-mobile,.aib-mobile'), locale: document.documentElement.lang || 'en'}, '*', [channel.port2]);
     });
 
     window.AI2AppsStudioMiniApps = Object.freeze({
+        avatarPreviewSnapshot(studioId){const value=avatarPreviewSnapshots.get(studioId);return value?{...value}:null;},
         async list(studioId) {
             const catalog = await payload(await fetch(`/v1/platform/studios/${encodeURIComponent(studioId)}/mini-apps`, {
                 credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store',
@@ -984,7 +1160,7 @@
                 return [probe.miniAppId, required.length > 0 && required.every(value => value?.implemented === true && value?.ready === true)];
             }));
         },
-        async setup(studioId, miniApp, {installMore = false} = {}) {
+        async setup(studioId, miniApp, {installMore = false, modelId = undefined} = {}) {
             const capability = primaryCapability(miniApp);
             if (!capability) throw new Error('Mini-App does not declare a setup capability');
             if (!window.AI2AppsCapabilities?.ensure) throw new Error('ACPF is unavailable');
@@ -995,7 +1171,7 @@
                     appId: studioId,
                     capability,
                     actionId: 'setup-mini-app',
-                    requirements: {},
+                    requirements: modelId ? {modelId} : {},
                     intent: {
                         returnTo: `/apps/${studioId}`,
                         resumeToken,

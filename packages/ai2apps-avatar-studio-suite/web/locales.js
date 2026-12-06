@@ -1,5 +1,9 @@
 window.AvatarLocales = {
   "en": {
+    "refinementModel": "Lip-sync model",
+    "refinementUnavailable": "Install a lip-sync model in Discover that supports this frame rate.",
+    "refinement": "Lip-sync post-processing",
+    "off": "Off",
     "title": "Talking Portrait",
     "suite": "Avatar Studio Suite",
     "model": "Avatar model",
@@ -80,6 +84,10 @@ window.AvatarLocales = {
     "recording": "Recording…"
   },
   "zh": {
+    "refinementModel": "口型模型",
+    "refinementUnavailable": "请在 Discover 安装支持当前帧率的口型模型及权重。",
+    "refinement": "口型修复（后期处理）",
+    "off": "关闭",
     "title": "照片说话",
     "suite": "数字人工作室套件",
     "model": "数字人模型",
@@ -160,6 +168,10 @@ window.AvatarLocales = {
     "recording": "正在录音…"
   },
   "zh-TW": {
+    "refinementModel": "嘴型模型",
+    "refinementUnavailable": "請在 Discover 安裝支援目前影格率的嘴型模型及權重。",
+    "refinement": "嘴型修復（後製）",
+    "off": "關閉",
     "title": "照片說話",
     "suite": "數位人工作室套件",
     "model": "數位人模型",
@@ -240,6 +252,10 @@ window.AvatarLocales = {
     "recording": "正在錄音…"
   },
   "ja": {
+    "refinementModel": "リップシンクモデル",
+    "refinementUnavailable": "Discover でこのフレームレートに対応したモデルと重みをインストールしてください。",
+    "refinement": "リップシンク後処理",
+    "off": "オフ",
     "title": "写真を話させる",
     "suite": "アバタースタジオ",
     "model": "アバターモデル",
@@ -320,6 +336,10 @@ window.AvatarLocales = {
     "recording": "録音中…"
   },
   "ko": {
+    "refinementModel": "립싱크 모델",
+    "refinementUnavailable": "Discover에서 현재 프레임 속도를 지원하는 모델과 가중치를 설치하세요.",
+    "refinement": "립싱크 후처리",
+    "off": "끄기",
     "title": "말하는 사진",
     "suite": "아바타 스튜디오",
     "model": "아바타 모델",
@@ -400,6 +420,10 @@ window.AvatarLocales = {
     "recording": "녹음 중…"
   },
   "fr": {
+    "refinementModel": "Modèle de synchronisation labiale",
+    "refinementUnavailable": "Installez dans Discover un modèle compatible avec cette cadence et ses poids.",
+    "refinement": "Post-traitement labial",
+    "off": "Désactivé",
     "title": "Portrait parlant",
     "suite": "Studio d’avatars",
     "model": "Modèle d’avatar",
@@ -480,6 +504,10 @@ window.AvatarLocales = {
     "recording": "Enregistrement…"
   },
   "es": {
+    "refinementModel": "Modelo de sincronización labial",
+    "refinementUnavailable": "Instala en Discover un modelo compatible con esta frecuencia y sus pesos.",
+    "refinement": "Ajuste labial posterior",
+    "off": "Desactivado",
     "title": "Retrato parlante",
     "suite": "Estudio de avatares",
     "model": "Modelo de avatar",
@@ -560,6 +588,10 @@ window.AvatarLocales = {
     "recording": "Grabando…"
   },
   "pt-BR": {
+    "refinementModel": "Modelo de sincronização labial",
+    "refinementUnavailable": "Instale no Discover um modelo compatível com esta taxa de quadros e seus pesos.",
+    "refinement": "Pós-processamento labial",
+    "off": "Desativado",
     "title": "Retrato falante",
     "suite": "Estúdio de avatares",
     "model": "Modelo de avatar",
@@ -640,6 +672,10 @@ window.AvatarLocales = {
     "recording": "Gravando…"
   },
   "ru": {
+    "refinementModel": "Модель синхронизации губ",
+    "refinementUnavailable": "Установите в Discover модель и веса с поддержкой этой частоты кадров.",
+    "refinement": "Постобработка артикуляции",
+    "off": "Выкл.",
     "title": "Говорящий портрет",
     "suite": "Студия аватаров",
     "model": "Модель аватара",

@@ -3,18 +3,27 @@
   const {t, setLocale, presetLabel} = window.AvatarI18n;
   const INSTALL_MODEL = '__install_model__';
   let previousModel = '';
+  let refinementModel = '';
   const inputs = {portrait:null, speech:null}, previewUrls = {}, materialIds = {};
   let importing = false, recording = false, recordTimer = null, recordStarted = 0, recordedSeconds = null;
   let audioDuration = null, durationContext = null;
   const capability = 'video.avatar_generation';
   const $ = id => document.getElementById(id);
   const terminal = new Set(['succeeded','failed','cancelled','expired']);
-  let port, nextId = 0, submitting = false, models = [], currentJob = null, polling = false;
+  let port, nextId = 0, submitting = false, models = [], refiners = [], currentJob = null, polling = false;
   const pending = new Map();
   let statusKey = 'connecting';
   function setStatus(key) { statusKey = key; $('status').textContent = t(key); }
   const selected = () => models.find(model => model.id === $('model').value);
   const activeJob = () => currentJob && !terminal.has(currentJob.status);
+  const mandatoryRefiner = () => !!selected()?.builtinRefiner && !selected().optionalRefiner;
+  const refinementValue = () => $('refinement-enabled').checked ? $('refinement').value : 'off';
+  function restoreRefinement(value) {
+    if (value === undefined) return;
+    const choice = Array.from($('refinement').children).find(option => option.value === value);
+    $('refinement-enabled').checked = mandatoryRefiner() || !!choice;
+    if (choice) $('refinement').value = value;
+  }
   function state() {
     $('record-start').disabled = !port || submitting || importing || !!activeJob() || !!recording;
     $('record-start').hidden = !!recording;
@@ -24,6 +33,13 @@
     $('cancel').disabled = !activeJob() || submitting || importing || !!recording;
     $('retry').disabled = !currentJob || !['failed','cancelled','expired'].includes(currentJob.status) || submitting || importing || !!recording;
     for (const id of ['model','preset','resolution','portrait','speech']) $(id).disabled = submitting || importing || !!recording || !!activeJob() || (id === 'model' ? !port : ['preset','resolution'].includes(id) && !models.length);
+    const locked = !port || submitting || importing || !!recording || !!activeJob();
+    const toggle = $('refinement-enabled');
+    const count = $('refinement').children.length;
+    toggle.disabled = locked || mandatoryRefiner() || !count;
+    $('refinement-settings').hidden = !toggle.checked;
+    $('refinement').disabled = locked || !toggle.checked || count < 2;
+    $('refinement-hint').hidden = !selected() || count > 0;
     for (const id of ['portrait','speech']) {
       const disabled = submitting || importing || !!recording || !!activeJob();
       $(id+'-pick').disabled = disabled; $(id+'-clear').disabled = disabled;
@@ -31,7 +47,13 @@
       else $(id+'-slot').removeAttribute('aria-disabled');
     }
   }
+  let bridgeQueue = Promise.resolve();
   function call(operation, fields = {}) {
+    const result = bridgeQueue.then(() => send(operation, fields));
+    bridgeQueue = result.catch(() => {});
+    return result;
+  }
+  function send(operation, fields = {}) {
     return new Promise((resolve, reject) => {
       if (!port) return reject(new Error(t('disconnected')));
       const id = ++nextId;
@@ -48,6 +70,17 @@
   }
   function modelChanged() {
     const model = selected();
+    const previous = refinementValue();
+    const compatible = refiners.filter(r => r.fps.includes(model?.fps));
+    let choices = compatible;
+    if (model?.builtinRefiner) {
+      choices = model.optionalRefiner
+        ? [{id:'musetalk', label:'MuseTalk'}, ...compatible.filter(r => !r.embedded)]
+        : [{id:'', label:'MuseTalk'}];
+    }
+    options($('refinement'), choices, $('refinement').value);
+    restoreRefinement(refinementModel === model?.id ? previous : model?.defaults?.refinement);
+    refinementModel = model?.id || "";
     options($('preset'), (model?.presets || []).map(p => ({...p,label:presetLabel(p.label)})), model?.defaults.preset);
     options($('resolution'), (model?.resolutions || []).map(id => ({id,label:id === 'source' ? t('source') : id.replace('x',' × ')})), model?.defaults.resolution);
     $('model-limits').textContent = model ? t('limits', {min:Math.max(0.001,model.minimumSeconds),max:model.maximumSeconds || 600}) + (model.ready ? '' : t('notReady')) : t('installPrompt');
@@ -55,7 +88,7 @@
   }
   async function refreshModels() {
     const previous = $('model').value;
-    models = (await call('avatar.models')).items || [];
+    const catalog = await call('avatar.models'); models = catalog.items || []; refiners = catalog.refiners || [];
     options($('model'), [...models.map(model => ({id:model.id,label:model.label + (model.ready ? '' : t('needsSetup'))})), {id:INSTALL_MODEL,label:t('install')}], previous || models.find(model => model.ready)?.id);
     if (!models.length) {
       const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = t('selectModel');
@@ -69,6 +102,7 @@
     if (job) {
       if (activeJob() && models.some(model => model.id === job.modelId)) {
         $('model').value = job.modelId; modelChanged();
+        restoreRefinement(job.refinement || (mandatoryRefiner() ? '' : 'off'));
         $('preset').value = job.preset || selected().defaults.preset;
         $('resolution').value = job.resolution || selected().defaults.resolution;
       }
@@ -76,7 +110,7 @@
       const states = {queued:t('queued'),running:t('running'),succeeded:t('succeeded'),cancelled:t('cancelled'),expired:t('expired'),failed:t('failed')};
       $('status').textContent = job.error?.message || states[job.status] || job.detail || job.status;
     }
-    state();
+    state();window.dispatchEvent(new Event('avatar-job-changed'));
   }
   async function poll() {
     if (!port || polling || submitting || importing || !!recording) return;
@@ -94,6 +128,7 @@
     window.removeEventListener('message', accept);
     port = event.ports[0];
     port.onmessage = event => {
+      if(event.data?.type==='ai2apps:avatar-live-error'){window.dispatchEvent(new CustomEvent('avatar-live-error',{detail:{message:event.data.message}}));return;}
       if (event.data?.type === 'ai2apps:studio-locale') { setLocale(event.data.locale); return; }
       const task = pending.get(event.data?.id); if (!task) return;
       pending.delete(event.data.id);
@@ -102,13 +137,16 @@
     (async () => {
       await refreshModels();
       const draft=JSON.parse(await call('draft.get')||'null');
-      if(draft&&models.some(m=>m.id===draft.model)){$('model').value=draft.model;previousModel=draft.model;modelChanged();for(const key of ['preset','resolution'])if([...$(key).options].some(o=>o.value===draft[key]))$(key).value=draft[key];}
+      window.AvatarMiniBridge.initialDraft = draft;
+      if(draft&&models.some(m=>m.id===draft.model)){$('model').value=draft.model;previousModel=draft.model;modelChanged();for(const key of ['preset','resolution'])if([...$(key).options].some(o=>o.value===draft[key]))$(key).value=draft[key];restoreRefinement(draft.refinement);state();}
       setStatus(models.some(model=>model.ready) ? 'start' : 'configureAvatar');
       await poll(); setInterval(poll, 2000);
+      window.AvatarMiniBridge.ready=true;window.dispatchEvent(new Event('avatar-bridge-ready'));
     })().catch(error => { statusKey = null; $('status').textContent = error.message; state(); });
   }
   window.addEventListener('message', accept);
   window.addEventListener('load', () => window.parent.postMessage({type:'ai2apps:studio-connect',version:1}, '*'), {once:true});
+  $('refinement-enabled').onchange = state;
   $('model').onchange = async () => {
     if ($('model').value === INSTALL_MODEL) { $('model').value = previousModel; await setupModels(); }
     else { previousModel = $('model').value; modelChanged(); }
@@ -143,7 +181,7 @@
     submitting = true; state(); $('progress').value = 0; setStatus('submitting');
     await waitForPoll();
     try {
-      const result = await call('invoke', {capability, fields: [['file', speech], ['reference', image], ['profile', $('preset').value], ['avatar_model_id', $('model').value], ['avatar_resolution', $('resolution').value]]});
+      const result = await call('invoke', {capability, fields: [['file', speech], ['reference', image], ['profile', $('preset').value], ['avatar_model_id', $('model').value], ['avatar_resolution', $('resolution').value], ['avatar_refinement', refinementValue()]]});
       const data = JSON.parse(await result.body.text());
       if (result.status >= 400) throw new Error(submissionError(data));
       showJob(data);
@@ -294,6 +332,7 @@
   });
   window.addEventListener('pagehide', () => { clearInterval(recordTimer); if (recording && port) port.postMessage({id:++nextId,operation:'avatar.record.cancel'}); $('speech-preview').pause(); durationContext?.close().catch(() => {}); Object.values(previewUrls).forEach(url => URL.revokeObjectURL(url)); });
   new ResizeObserver(() => window.parent.postMessage({type:'ai2apps:mini-app-resize',version:1,height:document.documentElement.scrollHeight}, '*')).observe(document.body);
-window.ai2appsSaveDraft=()=>call('draft.set',{value:JSON.stringify({model:$('model').value,preset:$('preset').value,resolution:$('resolution').value})});
-window.ai2appsCurrentUI=()=>({models:models.map(m=>({id:m.id,label:m.label,ready:m.ready})),materials:Object.entries(inputs).filter(([,f])=>f).map(([slot,f])=>({slot,name:f.name,size:f.size,type:f.type,referenceAvailable:!!materialIds[slot],...(materialIds[slot]?{id:materialIds[slot]}:{})})),currentJob:currentJob?.id||null,busy:submitting||!!activeJob()});
+window.AvatarMiniBridge={call,ready:false,get job(){return currentJob;},acceptJob:showJob,get connected(){return !!port;},busy:()=>submitting||importing||!!recording||pending.size>0,selectPortrait:file=>selectInput('portrait',file),initialDraft:null};
+window.ai2appsSaveDraft=()=>call('draft.set',{value:JSON.stringify({schema:'ai2apps.mini-app-draft/v1',miniApp:'ai2apps.avatar.photo-speaking',workspace:window.AvatarWorkspaceDraft?.(),model:$('model').value,preset:$('preset').value,resolution:$('resolution').value,refinement:refinementValue()})});
+window.ai2appsCurrentUI=()=>({models:models.map(m=>({id:m.id,label:m.label,ready:m.ready})),materials:Object.entries(inputs).filter(([,f])=>f).map(([slot,f])=>({slot,name:f.name,size:f.size,type:f.type,referenceAvailable:!!materialIds[slot],...(materialIds[slot]?{id:materialIds[slot]}:{})})),currentJob:currentJob?.id||null,busy:submitting||!!activeJob(),avatarWorkspace:window.AvatarWorkspaceCurrentUI?.()||null});
 })();

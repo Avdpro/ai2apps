@@ -950,6 +950,9 @@ def create_studio_mini_app_router(
                 detail={"code": error.code, "message": str(error)},
             ) from error
 
+    from ai2apps.api.avatar_workspace import register_avatar_workspace_routes
+    register_avatar_workspace_routes(router, manager, principal_dependency, capability_error)
+
     @router.get("/{studio_id}/mini-app-mounts/{mount_id}/avatar/{resource}")
     def avatar_resource(studio_id: str, mount_id: str, resource: Literal["models", "jobs"],
                         principal: RequestPrincipal = principal_dependency):

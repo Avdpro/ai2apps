@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title data-i18n="title">Talking Portrait</title><link rel="stylesheet" href="avatar.css?v=audio-v1"><script defer src="locales.js?v=audio-v1"></script><script defer src="i18n.js?v=audio-v1"></script><script defer src="avatar.js?v=audio-v1"></script></head>
-<body><main><form id="avatar-form">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title data-i18n="title">Talking Portrait</title><link rel="stylesheet" href="avatar.css?v=gaussian3d-split-v1"><script defer src="locales.js?v=refinement-v2"></script><script defer src="i18n.js?v=audio-v1"></script><script defer src="avatar.js?v=gaussian3d-split-v1"></script></head><body><main>
+<form id="avatar-form">
 <label for="model" data-i18n="model">Avatar model</label><select id="model" disabled><option value="" data-i18n="configure">Set up a model first</option></select>
 <p id="model-limits" data-i18n="limitsHint">The studio installs models and weights as needed.</p>
 <div class="source-slots">
@@ -35,21 +35,11 @@
 </div>
 <label for="preset" data-i18n="preset">Generation mode</label><select id="preset" disabled></select>
 <label for="resolution" data-i18n="resolution">Resolution</label><select id="resolution" disabled></select>
+<label class="refinement-toggle"><input id="refinement-enabled" type="checkbox" disabled><span data-i18n="refinement">Lip-sync post-processing</span></label>
+<p id="refinement-hint" data-i18n="refinementUnavailable" hidden></p>
+<div id="refinement-settings" hidden><label for="refinement" data-i18n="refinementModel">Lip-sync model</label><select id="refinement" disabled></select></div>
 <div class="actions"><button type="submit" id="generate" disabled data-i18n="generate">Generate video</button><button type="button" id="cancel" disabled data-i18n="cancel">Stop generation</button><button type="button" id="retry" disabled data-i18n="retry">Retry task</button></div>
 <progress id="progress" max="100" value="0" aria-label="Generation progress" data-i18n-aria-label="progress"></progress><p id="status" role="status" aria-live="polite" data-i18n="connecting">Connecting to the studio…</p>
 <p data-i18n="background">You can switch Mini-Apps after submitting. Generation continues in the background. Videos appear in the studio Preview & Output.</p>
-</form></main></body></html>
-
-
-
-
-
-
-
-
-
-
-
-
-
-<script defer src="package_mini_chat.js"></script><script defer src="photo-speaking.chat.js"></script>
+</form>
+</main></body></html>

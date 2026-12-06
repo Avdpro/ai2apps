@@ -111,3 +111,5 @@
 }
 
 .is-parameter-handoff{flex:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 24px;border-bottom:1px solid var(--vs-line);font-size:12px;background:#f5f3ff}.is-parameter-handoff>span{flex:1;min-width:120px;overflow-wrap:anywhere}.is-parameter-handoff>.vs-button{flex:none;height:auto;min-height:36px;padding:8px 13px;white-space:normal}.is-parameter-handoff>.vs-button.primary:hover{background:#303036;color:white}
+
+.is-studio-shell .vs-render-workspace>.is-image-preview.is-avatar-preview{position:relative;max-height:none;height:auto;min-height:0;aspect-ratio:auto}

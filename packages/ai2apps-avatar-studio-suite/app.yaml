@@ -1,8 +1,8 @@
 schema: ai2apps.app/v1
 id: ai2apps.avatar-studio-suite
 name: Avatar Studio Suite
-version: 0.1.4
-description: Create talking portrait videos locally.
+version: 0.2.7
+description: Talking Portrait and reusable Gaussian 3D avatars for Imagine Studio and Video Studio.
 publisher:
   id: ai2apps
 instances:
@@ -16,10 +16,10 @@ navigation:
 localizations:
   en:
     name: Avatar Studio Suite
-    description: Open Talking Portrait in Video Studio.
+    description: Talking Portrait and reusable Gaussian 3D avatars for Imagine Studio and Video Studio.
   zh-CN:
     name: 数字人工作室套件
-    description: 请在视频工坊中打开照片说话。
+    description: 在图像工坊或视频工坊制作高斯3D数字人；照片说话用于照片与音频生成视频。
   zh-TW:
     name: 數位人工作室套件
     description: 請在影片工作室中開啟照片說話。
@@ -45,10 +45,10 @@ mini_apps:
 - schema: ai2apps.mini-app/v1
   id: ai2apps.avatar.photo-speaking
   name: Talking Portrait
-  version: 0.1.4
+  version: 0.2.7
   kind: clip
   icon: user-round
-  description: Animate a portrait with speech using a compatible local avatar model.
+  description: Animate a portrait with driving audio using a compatible video model.
   catalog:
     categories:
     - video
@@ -65,10 +65,10 @@ mini_apps:
   inputs:
   - id: reference_image
     kind: image
-    required: true
+    required: false
   - id: driving_audio
     kind: audio
-    required: true
+    required: false
   outputs:
   - id: video
     kind: video
@@ -81,10 +81,10 @@ mini_apps:
   localizations:
     en:
       name: Talking Portrait
-      description: Choose a portrait and audio to begin.
+      description: Animate a portrait with driving audio.
     zh-CN:
       name: 照片说话
-      description: 选择人像和音频开始生成。
+      description: 用人像照片和音频生成照片说话视频。
     zh-TW:
       name: 照片說話
       description: 選擇人像與音訊以開始生成。
@@ -109,8 +109,8 @@ mini_apps:
   chat:
     schema: ai2apps.mini-app-chat/v1
     enabled: true
-    system_prompt: Read and edit only declared current UI fields. Execute functions through the registered owner
-      AaAT, never through a UI run button. Preserve task, model, material and shared output ownership.
+    system_prompt: Read and edit only declared current UI fields. Execute functions through the registered
+      owner AaAT, never through a UI run button. Preserve task, model, material and shared output ownership.
     context:
       transport: studio-bridge
       maxBytes: 40000
@@ -134,3 +134,186 @@ mini_apps:
             maxLength: 8000
         additionalProperties: false
       confirmation: never
+  aaat:
+    schema: ai2apps.mini-app-host-exports/v1
+    exports:
+    - name: video.avatar
+      host: ai2apps.video-studio
+      inputSchema:
+        type: object
+        additionalProperties: false
+        required:
+        - image_id
+        - audio_id
+        - model_id
+        - preset
+        - resolution
+        properties:
+          image_id:
+            type: string
+            minLength: 1
+            maxLength: 256
+            x-ai2apps-asset:
+              storage: artifact
+              accept: image/*
+              references: true
+          audio_id:
+            type: string
+            minLength: 1
+            maxLength: 256
+            x-ai2apps-asset:
+              storage: artifact
+              accept: audio/*
+              references: true
+          model_id:
+            type: string
+            minLength: 1
+          preset:
+            type: string
+            minLength: 1
+          resolution:
+            type: string
+            minLength: 1
+      fields:
+      - key: image_id
+        label:
+          zh: 人像图片
+          en: Portrait
+        type: asset
+        storage: artifact
+        accept: image/*
+        references: true
+        multiple: false
+        minItems: 0
+        maxItems: 1
+      - key: audio_id
+        label:
+          zh: 驱动音频
+          en: Driving audio
+        type: asset
+        storage: artifact
+        accept: audio/*
+        references: true
+        multiple: false
+        minItems: 0
+        maxItems: 1
+      - key: model_id
+        label:
+          zh: 模型
+          en: Model
+        type: text
+      - key: preset
+        label:
+          zh: 生成档位
+          en: Preset
+        type: text
+      - key: resolution
+        label:
+          zh: 分辨率
+          en: Resolution
+        type: text
+      displayName:
+        zh: 照片说话
+        en: Talking portrait
+      summary:
+        zh: 通过原视频队列生成照片说话，结果进入共享输出。
+        en: Generate talking portraits through the original video queue and shared Output.
+      agentContext:
+        schema: ai2apps.aaat-declaration/v1
+        instructions:
+        - Use actual current Mini-App draft/model/material IDs. Never invent models or raw paths. Reuse
+          the original durable Studio task and host shared Output; page closure is not cancellation. Missing
+          models require Desktop configuration with inputs preserved. Unknown submission outcomes must
+          not be replayed.
+        result_semantics:
+          artifact: Actual owner-published media or output references; UI snapshots are not generated
+            artifacts.
+          shared_output: Only a completed published owner task proves an output exists. Output references
+            belong to the original Studio host.
+      selectionRequired: false
+      sdk: studio.talking-portrait/v1
+      options: {}
+      interfaceVersion: 1.0.0
+- schema: ai2apps.mini-app/v1
+  id: ai2apps.avatar.gaussian3d
+  name: Gaussian 3D Avatar
+  version: 0.2.7
+  kind: clip
+  icon: box
+  description: Create, preview and control reusable LAM Gaussian 3D avatars.
+  catalog:
+    categories:
+    - image
+    - video
+  entry:
+    kind: sandbox
+    resource: web/gaussian-avatar.html
+    placements:
+    - inline
+    - sidebar
+  placements:
+  - studio: ai2apps.imagine-studio
+    category: avatar
+    order: 60
+  - studio: ai2apps.video-studio
+    category: avatar
+    order: 61
+  inputs:
+  - id: reference_image
+    kind: image
+    required: false
+  - id: driving_audio
+    kind: audio
+    required: false
+  outputs:
+  - id: video
+    kind: video
+    final: true
+  - id: avatar_asset
+    kind: file
+    final: true
+  executor:
+    operation: video_generation
+  requirements:
+    capabilities:
+    - avatar.workspace
+    - capability: avatar.assets
+      optional: true
+    - capability: avatar.asset_creation
+      optional: true
+    - capability: avatar.live
+      optional: true
+    - capability: video.lip_sync
+      optional: true
+    - capability: video.generation
+      optional: true
+    - capability: image.workflow
+      optional: true
+  localizations:
+    en:
+      name: Gaussian 3D Avatar
+      description: Create, preview and control reusable LAM Gaussian 3D avatars.
+    zh-CN:
+      name: 高斯3D数字人
+      description: 制作、预览和控制 LAM 高斯3D数字人，复用已有资产。
+    zh-TW:
+      name: 高斯3D數位人
+      description: 制作、预览和控制 LAM 高斯3D数字人，复用已有资产。
+    ja:
+      name: ガウシアン3Dアバター
+      description: Create, preview and control reusable LAM Gaussian 3D avatars.
+    ko:
+      name: 가우시안 3D 아바타
+      description: Create, preview and control reusable LAM Gaussian 3D avatars.
+    fr:
+      name: Avatar 3D gaussien
+      description: Create, preview and control reusable LAM Gaussian 3D avatars.
+    es:
+      name: Avatar 3D gaussiano
+      description: Create, preview and control reusable LAM Gaussian 3D avatars.
+    pt-BR:
+      name: Avatar 3D gaussiano
+      description: Create, preview and control reusable LAM Gaussian 3D avatars.
+    ru:
+      name: Гауссов 3D-аватар
+      description: Create, preview and control reusable LAM Gaussian 3D avatars.

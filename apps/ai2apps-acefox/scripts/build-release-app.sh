@@ -246,15 +246,20 @@ if [[ -n ${ACEFOX_SHELL_SOURCE} ]]; then
   rm -rf "${SHELL_OVERLAY_ROOT}"
 fi
 
-/usr/bin/python3 "${SCRIPT_DIR}/apply-screen-recording-shell.py" \
-  --archive "${SHELL_APP}/Contents/Resources/browser/omni.ja"
-/usr/bin/python3 "${SCRIPT_DIR}/apply-shell-navigation.py" \
-  --archive "${SHELL_APP}/Contents/Resources/browser/omni.ja"
-/usr/bin/python3 "${SCRIPT_DIR}/apply-background-browser-host.py" \
-  --archive "${SHELL_APP}/Contents/Resources/browser/omni.ja"
-/usr/bin/python3 "${SCRIPT_DIR}/apply-sidebar-refresh.py" \
-  --archive "${SHELL_APP}/Contents/Resources/browser/omni.ja"
+# Build 2268's signed Shell archive already contains all four transforms.
+# Preserve those exact bytes when using it as the input to a maintenance release.
+shell_archive="${SHELL_APP}/Contents/Resources/browser/omni.ja"
+if [[ $(/usr/bin/shasum -a 256 "${shell_archive}" | /usr/bin/cut -d ' ' -f 1) != 60b0b684fbb7971b05644a0d57305c6e41242aed0355e79e9567e977badf42ec ]]; then
+  /usr/bin/python3 "${SCRIPT_DIR}/apply-screen-recording-shell.py" \
+    --archive "${SHELL_APP}/Contents/Resources/browser/omni.ja"
+  /usr/bin/python3 "${SCRIPT_DIR}/apply-shell-navigation.py" \
+    --archive "${SHELL_APP}/Contents/Resources/browser/omni.ja"
+  /usr/bin/python3 "${SCRIPT_DIR}/apply-background-browser-host.py" \
+    --archive "${SHELL_APP}/Contents/Resources/browser/omni.ja"
+  /usr/bin/python3 "${SCRIPT_DIR}/apply-sidebar-refresh.py" \
+    --archive "${SHELL_APP}/Contents/Resources/browser/omni.ja"
 
+fi
 mv "${SHELL_APP}/Contents/MacOS/firefox" "${SHELL_APP}/Contents/MacOS/acefox-bin"
 /usr/bin/strings "${SHELL_APP}/Contents/MacOS/acefox-bin" | \
   /usr/bin/grep -Fqx 'AI2APPS_BROWSER_ROLE' || \

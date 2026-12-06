@@ -748,7 +748,31 @@
                 await this.mountPackageMiniApp(item);
             }
         },
+        avatarPreviewUrl:'',avatarPreviewActive:false,avatarPreviewLoading:false,avatarPreviewError:'',avatarPreviewMount:null,avatarPreviewHandler:null,
+        handleAvatarPreview(event) {
+            const detail=event?.detail;
+            if(detail?.studioId!==APP_ID)return;
+            if(detail.clear){
+                if(this.avatarPreviewMount!==detail.mountId)return;
+                if(this.avatarPreviewUrl)URL.revokeObjectURL(this.avatarPreviewUrl);
+                this.avatarPreviewUrl='';this.avatarPreviewMount=null;this.avatarPreviewActive=false;this.avatarPreviewLoading=false;this.avatarPreviewError='';
+                return;
+            }
+            if(this.avatarPreviewMount&&this.avatarPreviewMount!==detail.mountId&&!detail.activate)return;
+            if(detail.activate){this.avatarPreviewMount=detail.mountId;this.avatarPreviewActive=true;this.rightCollapsed=false;}
+            if(detail.blob instanceof Blob){
+                const previous=this.avatarPreviewUrl;
+                this.avatarPreviewUrl=URL.createObjectURL(detail.blob);this.avatarPreviewMount=detail.mountId;
+                if(previous)URL.revokeObjectURL(previous);
+            }
+            if(typeof detail.loading==='boolean')this.avatarPreviewLoading=detail.loading;
+            if(typeof detail.error==='string')this.avatarPreviewError=detail.error;
+        },
         async init() {
+            this.avatarPreviewHandler=event=>this.handleAvatarPreview(event);
+            window.addEventListener('ai2apps:studio-avatar-preview',this.avatarPreviewHandler);
+            const retainedPreview=window.AI2AppsStudioMiniApps?.avatarPreviewSnapshot(APP_ID);
+            if(retainedPreview)this.handleAvatarPreview({detail:retainedPreview});
             this.clientEnvironment = this.$root?.dataset?.clientEnvironment || 'browser';
             await this.refreshPackageMiniApps();
             this.restorePreferences();
@@ -793,7 +817,9 @@
             if(this.pendingParameterIntent)await this.openParameterHandoff(this.pendingParameterIntent).catch(error=>this.fail(error));
             window.ai2appsShell?.ready?.();
         },
-        cleanup() { if(this.outputPollTimer)clearInterval(this.outputPollTimer); if (this.draftTimer) clearTimeout(this.draftTimer); if (this.noticeTimer) clearTimeout(this.noticeTimer); if (this.adjustRenderFrame) cancelAnimationFrame(this.adjustRenderFrame); this.chatController?.dispose(); this.packageChatBridge?.dispose(); disposeRenderableImage(this.adjustBitmap); if (this.galleryMessageHandler) window.removeEventListener('message', this.galleryMessageHandler); if (this.hostContextHandler) window.removeEventListener('ai2apps:host-context', this.hostContextHandler); this.referencePreviews.forEach(url => { if (url) URL.revokeObjectURL(url); }); },
+        cleanup() {
+            window.removeEventListener('ai2apps:studio-avatar-preview',this.avatarPreviewHandler);if(this.avatarPreviewUrl)URL.revokeObjectURL(this.avatarPreviewUrl);
+ if(this.outputPollTimer)clearInterval(this.outputPollTimer); if (this.draftTimer) clearTimeout(this.draftTimer); if (this.noticeTimer) clearTimeout(this.noticeTimer); if (this.adjustRenderFrame) cancelAnimationFrame(this.adjustRenderFrame); this.chatController?.dispose(); this.packageChatBridge?.dispose(); disposeRenderableImage(this.adjustBitmap); if (this.galleryMessageHandler) window.removeEventListener('message', this.galleryMessageHandler); if (this.hostContextHandler) window.removeEventListener('ai2apps:host-context', this.hostContextHandler); this.referencePreviews.forEach(url => { if (url) URL.revokeObjectURL(url); }); },
         tr(key, values) {
             const byokKey = { cloudGenerate: 'byokGenerate', cloudGenerating: 'byokGenerating', cloudDisclosure: 'byokDisclosure', cloudSubmitHint: 'byokSubmitHint', uploadConfirm: 'byokUploadConfirm' }[key];
             return translate(this.locale, byokKey && this.selectedModel?.source === 'byok' ? byokKey : key, values);

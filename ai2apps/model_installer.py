@@ -1839,7 +1839,7 @@ class AI2AppsInstaller:
             manifest = acquired.manifest
             if (
                 manifest.distribution_id != distribution_id
-                or manifest.model_id != recipe["id"]
+                or manifest.model_id != recipe.get("checkpoint_model_id", recipe["id"])
                 or manifest.repo_id != repo_id
                 or manifest.revision != revision
             ):
@@ -2062,7 +2062,7 @@ class AI2AppsInstaller:
                     distribution = acquired.manifest
                     if (
                         distribution.distribution_id != distribution_id
-                        or distribution.model_id != recipe["id"]
+                        or distribution.model_id != recipe.get("checkpoint_model_id", recipe["id"])
                         or distribution.repo_id != task.repo_id
                         or distribution.revision != task.revision
                     ):

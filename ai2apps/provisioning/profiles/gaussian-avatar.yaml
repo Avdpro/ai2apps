@@ -1,0 +1,118 @@
+schema: ai2apps.capability-profiles/v1
+app_ids:
+- ai2apps.video-studio
+- ai2apps.imagine-studio
+version: 1
+capabilities:
+  avatar.asset_creation:
+    trigger: on_action
+    presentation:
+      eyebrow: AI2APPS CAPABILITY SETUP
+      title: 配置数字人资产制作
+      description: LAM FP32：原生 MLX 照片重建与 Metal 渲染，内置低延迟麦克风口型；可选 Wav2Lip 精修需另配置。
+      icon: user-round
+      confirm_label: 下载并配置
+      ready_label: 数字人环境已配置
+    requirements:
+      operations:
+      - avatar_reconstruction
+    profiles:
+    - id: apple-metal-lam-reconstruction
+      label: LAM MLX FP32
+      priority: 100
+      device: &id001
+        os:
+        - macos
+        architectures:
+        - arm64
+        accelerator:
+          vendor: apple
+          api: metal
+          unified_memory_gib:
+            minimum: 16
+      recommendation_memory_gib:
+        minimum: 16
+      stack:
+        runtime:
+          package_id: ai2apps/runtime-omlx
+          service_key: ai2apps.runtime.omlx
+          version: '>=1.8.29,<2.0.0'
+        provider:
+          package_id: ai2apps/model-lam-mlx
+          service_key: ai2apps.model.lam-mlx
+          version: '>=0.1.11,<1.0.0'
+        checkpoint:
+          model_id: ai2apps.model.lam-mlx/reconstruction
+  avatar.live:
+    trigger: on_action
+    presentation:
+      eyebrow: AI2APPS CAPABILITY SETUP
+      title: 配置数字人渲染
+      description: LAM FP32：原生 MLX 照片重建与 Metal 渲染，内置低延迟麦克风口型；可选 Wav2Lip 精修需另配置。
+      icon: user-round
+      confirm_label: 下载并配置
+      ready_label: 数字人环境已配置
+    requirements:
+      operations:
+      - avatar_animation
+      - avatar_live
+    profiles:
+    - id: apple-metal-lam-animation
+      label: LAM MLX FP32
+      priority: 100
+      device: *id001
+      recommendation_memory_gib:
+        minimum: 16
+      stack:
+        runtime:
+          package_id: ai2apps/runtime-omlx
+          service_key: ai2apps.runtime.omlx
+          version: '>=1.8.29,<2.0.0'
+        provider:
+          package_id: ai2apps/model-lam-mlx
+          service_key: ai2apps.model.lam-mlx
+          version: '>=0.1.11,<1.0.0'
+        checkpoint:
+          model_id: ai2apps.model.lam-mlx/animation
+  video.lip_sync:
+    trigger: on_action
+    presentation:
+      title: 配置口型对齐
+      description: 选择口型模型处理已保存数字人的渲染视频，保留驱动音轨。
+      icon: audio-lines
+      confirm_label: 下载并配置
+      ready_label: 口型模型已配置
+    requirements:
+      operations:
+      - video_generation
+    profiles:
+    - id: apple-metal-lipsync-wav2lip-gan
+      label: Wav2Lip GAN
+      priority: 100
+      device: *id001
+      stack:
+        runtime:
+          package_id: ai2apps/runtime-omlx
+          service_key: ai2apps.runtime.omlx
+          version: '>=1.8.24,<2.0.0'
+        provider:
+          package_id: ai2apps/model-lipsync-mlx
+          service_key: ai2apps.model.lipsync-mlx
+          version: '>=0.1.4,<1.0.0'
+        checkpoint:
+          model_id: ai2apps.model.lipsync-mlx/wav2lip-gan
+    - id: apple-metal-lipsync-latentsync-1.6
+      label: LatentSync 1.6
+      priority: 50
+      device: *id001
+      stack:
+        runtime:
+          package_id: ai2apps/runtime-omlx
+          service_key: ai2apps.runtime.omlx
+          version: '>=1.8.24,<2.0.0'
+        provider:
+          package_id: ai2apps/model-lipsync-mlx
+          service_key: ai2apps.model.lipsync-mlx
+          version: '>=0.1.0,<1.0.0'
+        checkpoint:
+          model_id: ai2apps.model.lipsync-mlx/latentsync-1.6

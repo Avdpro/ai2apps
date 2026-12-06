@@ -545,6 +545,19 @@ class StudioCapabilityBroker:
                 items.append({'capability': capability, 'implemented': studio_id == 'ai2apps.imagine-studio',
                     'ready': ready, 'required': capability not in optional_capabilities, 'providers': []})
                 continue
+            elif capability == 'avatar.workspace':
+                available=studio_id in {'ai2apps.video-studio','ai2apps.imagine-studio'}
+                items.append({'capability':capability,'implemented':available,'ready':available,
+                    'required':capability not in optional_capabilities,'providers':[{'name':'AI2Apps Avatar Workspace'}] if available else []})
+                continue
+            elif capability in {'avatar.asset_creation', 'avatar.live'}:
+                from ai2apps.avatar.workspace import providers
+                models = providers(self.runtime, 'avatar_reconstruction' if capability == 'avatar.asset_creation' else 'avatar_live')
+                implemented = studio_id in {'ai2apps.video-studio','ai2apps.imagine-studio'}
+            elif capability == 'video.lip_sync':
+                from ai2apps.avatar.providers import mouth_refiners
+                models = tuple(m for m in mouth_refiners(self.runtime) if not m.metadata.get('source_video_refiner'))
+                implemented = studio_id in {'ai2apps.video-studio','ai2apps.imagine-studio'}
             elif capability == AVATAR_CAPABILITY:
                 models = avatar_models(self.runtime)
                 implemented = studio_id == "ai2apps.video-studio"

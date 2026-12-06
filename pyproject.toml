@@ -325,6 +325,7 @@ include = ["ai2apps*", "omlx*"]
 namespaces = false
 
 [tool.setuptools.package-data]
+"ai2apps.avatar" = ["lam_web_rig.zip"]
 "ai2apps.intelligence" = ["*.json"]
 "ai2apps.packages" = ["schemas/*.json"]
 "ai2apps" = ["engines/**/*.json"]

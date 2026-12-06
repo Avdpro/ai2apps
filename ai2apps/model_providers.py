@@ -76,6 +76,7 @@ MODEL_TYPES = frozenset(
         "audio_generation",
         "audio_processing",
         "audio_detailed_transcription",
+        "avatar",
         "video_generation",
         "video_segmentation",
         "video_upscaling",
@@ -87,6 +88,7 @@ MODEL_TYPES = frozenset(
 DEFAULT_CONVERSATION_CONTEXT_WINDOW = 32768
 
 DEFAULT_CAPABILITIES: dict[str, tuple[str, ...]] = {
+    "avatar": ("avatar_reconstruction",),
     "depth_estimation": ("depth_estimation",),
     "llm": ("work", "conversation"),
     "vlm": ("work", "conversation", "image_recognition"),
@@ -108,6 +110,9 @@ DEFAULT_CAPABILITIES: dict[str, tuple[str, ...]] = {
 }
 
 DEFAULT_PATHS = {
+    "avatar_reconstruction": "/v1/avatars/reconstructions",
+    "avatar_animation": "/v1/avatars/animations",
+    "avatar_live": "/v1/avatars/live",
     "depth_estimation": "/v1/images/depth",
     "chat_completions": "/v1/chat/completions",
     "responses": "/v1/responses",
@@ -149,6 +154,7 @@ def _validate_model_weights(value: Any, *, field: str) -> dict[str, Any] | None:
         "revision",
         "preparation",
         "distribution_id",
+        "checkpoint_model_id",
     }:
         raise ModelProviderContractError(f"{field} is invalid")
     provider = value.get("provider")
@@ -188,6 +194,11 @@ def _validate_model_weights(value: Any, *, field: str) -> dict[str, Any] | None:
         ):
             raise ModelProviderContractError(f"{field}.distribution_id is invalid")
         normalized["distribution_id"] = distribution_id
+    checkpoint_model_id=value.get('checkpoint_model_id')
+    if checkpoint_model_id is not None:
+        if distribution_id is None or not isinstance(checkpoint_model_id,str) or not _MODEL_ID.fullmatch(checkpoint_model_id):
+            raise ModelProviderContractError(f'{field}.checkpoint_model_id is invalid')
+        normalized['checkpoint_model_id']=checkpoint_model_id
     return normalized
 
 
@@ -313,6 +324,13 @@ def validate_package_models(
                     f"models[{index}].audio_capabilities is invalid: {exc}"
                 ) from exc
         video_capabilities = None
+        if model_type == "avatar":
+            from ai2apps.model_worker.avatar import validate_avatar_metadata
+            try:
+                validate_avatar_metadata(raw.get("metadata", {}), capabilities)
+            except ValueError as error:
+                raise ModelProviderContractError(str(error)) from error
+
         if model_type == "video_generation":
             try:
                 video_capabilities = validate_video_capabilities(
@@ -438,6 +456,16 @@ def validate_package_models(
                 "metadata": metadata,
             }
         )
+    by_id={model['id']:model for model in normalized}
+    for model in normalized:
+        weights=model.get('weights') or {}
+        identity=weights.get('checkpoint_model_id')
+        if identity is not None:
+            target=by_id.get(identity)
+            target_weights=(target or {}).get('weights') or {}
+            if target is None or any(weights.get(key)!=target_weights.get(key) for key in
+                                     ('provider','repo_id','revision','distribution_id')):
+                raise ModelProviderContractError('checkpoint_model_id must reference identical weights in the same Package')
     return tuple(normalized)
 
 
@@ -964,7 +992,7 @@ def installed_model_preparation_recipes(
                             },
                         ),
                         **(
-                            {"distribution_id": weights["distribution_id"]}
+                            {"distribution_id": weights["distribution_id"], **({"checkpoint_model_id": weights["checkpoint_model_id"]} if "checkpoint_model_id" in weights else {})}
                             if "distribution_id" in weights
                             else {}
                         ),
@@ -1041,7 +1069,7 @@ def installed_model_preparation_recipes(
                         },
                     ),
                     **(
-                        {"distribution_id": weights["distribution_id"]}
+                        {"distribution_id": weights["distribution_id"], **({"checkpoint_model_id": weights["checkpoint_model_id"]} if "checkpoint_model_id" in weights else {})}
                         if "distribution_id" in weights
                         else {}
                     ),

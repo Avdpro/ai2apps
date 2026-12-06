@@ -26,12 +26,41 @@ def avatar_models(runtime):
         sorted(
             result,
             key=lambda model: (
+                (getattr(model, "metadata", {}) or {}).get("avatar_recommendation_rank", 100),
                 model.id != "ai2apps.model.flashhead-mlx/lite",
                 model.display_name,
                 model.id,
             ),
         )
     )
+
+
+def mouth_refiners(runtime):
+    """Only expose installed providers with a source-video + driving-audio contract."""
+    from ai2apps.studio.capability_broker import StudioCapabilityBroker
+
+    result = []
+    embedded = None
+    for model in sorted(list_package_models(runtime), key=lambda m: m.id):
+        if model.model_type != "video_generation":
+            continue
+        if model.metadata.get("source_video_refiner") == "musetalk-1.5-q4":
+            if embedded is None and StudioCapabilityBroker._model_stack_ready(runtime, model):
+                embedded = model
+        elif "lip_sync" in model.capabilities and any(
+            {part.get("role") for part in combo.get("required", ())} == {"source_video", "driving_audio"}
+            for combo in (model.video_capabilities or {}).get("content_combinations", ())
+        ) and StudioCapabilityBroker._model_stack_ready(runtime, model):
+            result.append(model)
+    if embedded:
+        result.append(embedded)
+    return result
+
+
+def refiner_frame_rates(refiner):
+    if refiner.metadata.get("source_video_refiner"):
+        return (24, 25)
+    return tuple(refiner.video_capabilities["geometry"]["framespersecond"])
 
 
 def maximum_audio_seconds(model):
@@ -53,6 +82,9 @@ def describe_model(model, *, ready):
         "id": model.id,
         "label": model.display_name,
         "ready": bool(ready),
+        "builtinRefiner": (getattr(model, "metadata", {}) or {}).get("mouth_refiner"),
+        "optionalRefiner": (getattr(model, "metadata", {}) or {}).get("optional_mouth_refinement") is True,
+        "fps": contract["defaults"].get("framespersecond"),
         "operation": "portrait_animation",
         "presets": [
             {"id": p["id"], "label": p["display_name"]} for p in contract["presets"]
@@ -63,6 +95,7 @@ def describe_model(model, *, ready):
         "defaults": {
             "preset": contract["defaults"]["preset"],
             "resolution": "source",
+            "refinement": (getattr(model, "metadata", {}) or {}).get("default_mouth_refinement", "off"),
         },
     }
 

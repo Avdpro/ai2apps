@@ -93,3 +93,18 @@ def is_temporarily_disabled_video_model(model: Any) -> bool:
         for token in ("/fl2va-bf16", "/fl2va-fp16", "/bf16", "/fp16")
     )
     return is_h3_video_model(model) and is_16_bit
+
+
+def accepts_video_inputs(combination: Mapping, counts: Mapping) -> bool:
+    """Check the typed roles and their counts against one signed input contract."""
+    allowed = set()
+    for group, minimum in (("required", 1), ("optional", 0)):
+        for rule in combination.get(group, ()):
+            key = (rule["type"], rule["role"])
+            allowed.add(key)
+            count = counts.get(key, 0)
+            if not rule.get("min", minimum) <= count <= rule.get("max", 1):
+                return False
+    return counts.keys() <= allowed and not any(
+        role in combination.get("unsupported_roles", ()) for _, role in counts
+    )

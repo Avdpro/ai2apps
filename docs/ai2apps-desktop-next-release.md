@@ -1,3 +1,10 @@
+### NXR-GAUSSIAN-PREVIEW-2270
+
+- Candidate 0.1.8 / Build 2270, based on the signed Build 2268 Desktop. Preserve its browser and Cloud Runtime. Build 2269 product features are deferred.
+- Imagine Studio and Video Studio preload LAM_WebRender in the Gaussian workspace. The selected portrait cover remains visible until the first locally rendered frame. The live head, gaze and expression controls reuse its body composition and renderer.
+- Preserve the existing migration sequence through schema 129 for Build 2268 and 2269 upgrades. Verified both paths with SQLite integrity and foreign-key checks, matching final table definitions and identical historical migration statements.
+- Candidate validation includes a signed 0.2.7 installation, two Studio browser contract checks, and a clean signed Desktop cold start. Production publication and post-Discover measurements are tracked separately.
+
 ### NXR-DESKTOP-RELEASE-2268-20261031
 
 - preparing: user requests next Desktop release. Candidate 0.1.8 / Build 2268.

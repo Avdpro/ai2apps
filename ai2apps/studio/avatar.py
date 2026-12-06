@@ -70,7 +70,7 @@ def reconcile_outputs(runtime, repository, scope):
         for run in repository.list_runs(**scope, limit=100):
             if (
                 run["status"] in TERMINAL
-                or run["input"].get("avatarOperation") != "portrait_animation"
+                or run["input"].get("avatarOperation") not in {"portrait_animation","body_gesture"}
             ):
                 continue
             try:
@@ -122,8 +122,16 @@ def reconcile_outputs(runtime, repository, scope):
             )
 
 
+def _job_scope(broker,studio_id,mount_id,principal):
+    mounted=broker.mounted_mini_app(studio_id,mount_id,principal=principal)
+    if 'avatar.workspace' in mounted.capabilities:
+        from ai2apps.avatar.workspace import authorize
+        return authorize(broker,studio_id,mount_id,principal,'avatar.workspace')
+    return _scope(broker,studio_id,mount_id,principal)
+
+
 def jobs_for_mount(broker, studio_id, mount_id, principal):
-    mounted, scope = _scope(broker, studio_id, mount_id, principal)
+    mounted, scope = _job_scope(broker, studio_id, mount_id, principal)
     repository = StudioRepository(broker.runtime.database)
     reconcile_outputs(broker.runtime, repository, scope)
     return {
@@ -131,7 +139,7 @@ def jobs_for_mount(broker, studio_id, mount_id, principal):
             _job(run)
             for run in repository.list_runs(**scope, limit=100)
             if run["miniAppId"] == mounted.declaration["id"]
-            and run["input"].get("avatarOperation") == "portrait_animation"
+            and run["input"].get("avatarOperation") in {"portrait_animation","asset_video_preparation","body_gesture"}
         ]
     }
 
@@ -143,22 +151,27 @@ def _job(run):
         "progress": run["progress"],
         "modelId": run["input"].get("modelId"),
         "error": run["error"],
+        "refinement": run["input"].get("refinement", ""),
         "preset": run["input"].get("preset"),
         "resolution": run["input"].get("resolution"),
         "detail": (run.get("steps") or [{}])[0].get("detail", ""),
         "hasOutput": bool(run["artifacts"]),
+        "assetId":run["input"].get("assetId"),
     }
 
 
 async def cancel_job(broker, studio_id, mount_id, principal, job_id):
-    mounted, scope = _scope(broker, studio_id, mount_id, principal)
+    mounted, scope = _job_scope(broker, studio_id, mount_id, principal)
     repository = StudioRepository(broker.runtime.database)
     run = repository.get_run(job_id, **scope)
     if (
         run["miniAppId"] != mounted.declaration["id"]
-        or run["input"].get("avatarOperation") != "portrait_animation"
+        or run["input"].get("avatarOperation") not in {"portrait_animation","asset_video_preparation","body_gesture"}
     ):
         raise _error("job_not_found", "Avatar job was not found", 404)
+    if run['input'].get('avatarOperation')=='asset_video_preparation':
+        from ai2apps.avatar.workspace import workspace
+        return _job(await workspace(broker.runtime).cancel_video(scope,job_id))
     try:
         await broker.runtime.video_tasks.cancel(
             run["input"]["videoTaskId"], actor_id=scope["actor_id"]
@@ -170,12 +183,16 @@ async def cancel_job(broker, studio_id, mount_id, principal, job_id):
 
 
 async def retry_job(broker, studio_id, mount_id, principal, job_id):
-    mounted, scope = _scope(broker, studio_id, mount_id, principal)
+    mounted, scope = _job_scope(broker, studio_id, mount_id, principal)
     repository = StudioRepository(broker.runtime.database)
     run = repository.get_run(job_id, **scope)
+    if run['miniAppId']==mounted.declaration['id'] and run['input'].get('avatarOperation')=='asset_video_preparation' and run['status'] in {'failed','cancelled','expired'}:
+        from ai2apps.avatar.workspace import workspace
+        return await workspace(broker.runtime).retry_video(scope,principal,mounted,run)
+
     if (
         run["miniAppId"] != mounted.declaration["id"]
-        or run["input"].get("avatarOperation") != "portrait_animation"
+        or run["input"].get("avatarOperation") not in {"portrait_animation","asset_video_preparation","body_gesture"}
     ):
         raise _error("job_not_found", "Avatar job was not found", 404)
     if run["status"] not in {"failed", "cancelled", "expired"}:

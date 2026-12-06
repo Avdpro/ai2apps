@@ -1,2 +1,4 @@
 # Unified patches contain required single-space context lines. Preserve them.
 ai2apps/browser/native_rendering/*.patch -whitespace
+# Preserve the vendored, prebuilt LAM renderer byte-for-byte.
+ai2apps/web/static/vendor/lam-webrender/renderer.js -whitespace

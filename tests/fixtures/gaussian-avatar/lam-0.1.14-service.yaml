@@ -1,0 +1,301 @@
+schema: ai2apps.service/v1
+id: ai2apps.model.lam-mlx
+name: LAM Gaussian Avatar MLX
+description: Local reusable Gaussian head reconstruction and native MLX rendering.
+  Live output supports idle and low-latency phonetic mouth animation.
+version: 0.1.14
+publisher:
+  id: ai2apps
+license:
+  name: LAM Apache-2.0 source; separate model and component terms
+  path: NOTICE.md
+attribution:
+  notice: NOTICE.md
+  source: https://github.com/aigc3d/LAM
+runtime:
+  mode: process
+  protocol: ai2apps-model-worker/v1
+  provider: ai2apps.runtime.omlx
+  adapter: src/worker_adapter.py:create_adapter
+models:
+- id: ai2apps.model.lam-mlx/reconstruction
+  display_name: LAM · 制作高斯数字人
+  upstream_id: LAM-MLX-reconstruction
+  model_type: avatar
+  capabilities:
+  - avatar_reconstruction
+  metadata:
+    family: lam
+    implementation: native-mlx-fp32
+    upstream_commit: 339573649dd93df4cba8093a964e85a80d1b61f3
+    avatar:
+      schema: ai2apps.avatar-provider/v1
+      asset_kinds:
+      - lam-gaussian-head
+      drivers:
+      - idle
+      outputs:
+      - mjpeg
+      composition_modes:
+      - head
+      - static_body
+    device_recommendation:
+      minimum_memory_gib: 16
+      preferred_memory_gib: 32
+    modelscope:
+      repo_id: Damo_XR_Lab/LAM-20K
+      revision: 9e792b2851f150f93b63f8ca4245ad12dc666c39
+      allow_patterns:
+      - config.json
+      - model.safetensors
+    required_model_ids:
+    - ai2apps.model.lam-mlx/photo-assets
+  weights:
+    provider: huggingface
+    repo_id: 3DAIGC/LAM-20K
+    revision: a710cd3c40c86ffe3fc572e895ed12f3ead47289
+    preparation:
+      recipe: native
+    distribution_id: dist_ai2apps_lam_20k_a710cd3c_v1
+    checkpoint_model_id: ai2apps.model.lam-mlx/reconstruction
+- id: ai2apps.model.lam-mlx/animation
+  display_name: LAM · 高斯数字人渲染
+  upstream_id: LAM-MLX-animation
+  model_type: avatar
+  capabilities:
+  - avatar_animation
+  - avatar_live
+  metadata:
+    family: lam
+    implementation: native-mlx-fp32
+    upstream_commit: 339573649dd93df4cba8093a964e85a80d1b61f3
+    avatar:
+      schema: ai2apps.avatar-provider/v1
+      asset_kinds:
+      - lam-gaussian-head
+      drivers:
+      - idle
+      - phonetic
+      outputs:
+      - mjpeg
+      host_audio_pipeline: true
+      speech_nod: true
+      live_composition: true
+      mouth_smoothing:
+      - 'off'
+      - low
+      - medium
+      - high
+      gaze_policy:
+        schema: ai2apps.avatar-gaze/v1
+        speech: camera-reference
+        silence_before_glance_seconds: 1.0
+        max_glance_seconds: 1.0
+        min_gap_seconds: 1.0
+      realtime_audio:
+        schema: ai2apps.avatar-pcm-input/v1
+        sample_rate: 16000
+        channels: 1
+        chunk_samples: 320
+      animation_controls:
+      - expression
+      - intensity
+      - blink
+      - nod
+      composition_modes:
+      - head
+      - static_body
+      realtime_controls:
+        schema: ai2apps.avatar-controls/v1
+        channels:
+          state.activity:
+            fields:
+              name:
+                type: enum
+                required: true
+                values:
+                - idle
+                - asking
+              transitionMs:
+                type: integer
+                required: false
+                min: 0
+                max: 2000
+              durationMs:
+                type: integer
+                required: false
+                min: 1
+                max: 60000
+              hold:
+                type: boolean
+                required: false
+          face.expression:
+            fields:
+              preset:
+                type: enum
+                required: true
+                values:
+                - neutral
+                - smile
+                - laugh
+                - angry
+                - sad
+                - asking
+              intensity:
+                type: number
+                required: false
+                min: 0
+                max: 1
+              transitionMs:
+                type: integer
+                required: false
+                min: 0
+                max: 2000
+              durationMs:
+                type: integer
+                required: false
+                min: 1
+                max: 60000
+              hold:
+                type: boolean
+                required: false
+          look.target:
+            fields:
+              x:
+                type: number
+                required: true
+                min: -1
+                max: 1
+              y:
+                type: number
+                required: true
+                min: -1
+                max: 1
+          motion.options:
+            fields:
+              blink:
+                type: boolean
+                required: true
+              nod:
+                type: boolean
+                required: true
+      expression_presets:
+      - neutral
+      - smile
+      - laugh
+      - angry
+      - sad
+      - asking
+    device_recommendation:
+      minimum_memory_gib: 16
+      preferred_memory_gib: 32
+    modelscope:
+      repo_id: Damo_XR_Lab/LAM-20K
+      revision: 9e792b2851f150f93b63f8ca4245ad12dc666c39
+      allow_patterns:
+      - config.json
+      - model.safetensors
+    required_model_ids:
+    - ai2apps.model.lam-mlx/phonetic-assets
+  weights:
+    provider: huggingface
+    repo_id: 3DAIGC/LAM-20K
+    revision: a710cd3c40c86ffe3fc572e895ed12f3ead47289
+    preparation:
+      recipe: native
+    distribution_id: dist_ai2apps_lam_20k_a710cd3c_v1
+    checkpoint_model_id: ai2apps.model.lam-mlx/reconstruction
+- id: ai2apps.model.lam-mlx/photo-assets
+  display_name: LAM photo preparation assets
+  upstream_id: LAM-photo-assets
+  model_type: component
+  capabilities:
+  - checkpoint_component
+  metadata:
+    internal: true
+    family: lam
+    modelscope:
+      repo_id: Damo_XR_Lab/LAM-assets
+      revision: de121e4e62f7175522546d7763a0fbe74017c106
+      allow_patterns:
+      - thirdparty_models.tar
+  weights:
+    provider: huggingface
+    repo_id: 3DAIGC/LAM-assets
+    revision: 284d3198e8a89cefba386ef83cb5f19034ff3910
+    preparation:
+      recipe: native
+    distribution_id: dist_ai2apps_lam_assets_284d3198_v1
+- id: ai2apps.model.lam-mlx/phonetic-assets
+  display_name: LAM fast-mouth acoustic resources
+  upstream_id: Rhubarb-1.14-phonetic-assets
+  model_type: component
+  capabilities:
+  - checkpoint_component
+  metadata:
+    internal: true
+    family: lam
+    modelscope:
+      repo_id: avdpro/LAM-Phonetic-Assets
+      revision: 4e9a09891a686474b329d3e61460966fd916a109
+      allow_patterns:
+      - LICENSE.md
+      - NOTICE.md
+      - README.md
+      - acoustic-model/README
+      - acoustic-model/feat.params
+      - acoustic-model/feature_transform
+      - acoustic-model/mdef
+      - acoustic-model/means
+      - acoustic-model/mixture_weights
+      - acoustic-model/noisedict
+      - acoustic-model/transition_matrices
+      - acoustic-model/variances
+      - en-us-phone.lm.bin
+      - phonetic-assets.json
+  weights:
+    provider: huggingface
+    repo_id: Avdpro/LAM-Phonetic-Assets
+    revision: 40b6b7105027f0aa6c1abe426fdfa71acfe2aa01
+    preparation:
+      recipe: native
+    distribution_id: dist_ai2apps_lam_phonetic_rhubarb114_v1
+capabilities:
+- avatar-assets-v1
+requires:
+  services:
+  - id: ai2apps.runtime.omlx
+    version: '>=1.8.35,<2.0.0'
+    optional: false
+    capabilities:
+    - mlx
+    - model-worker-v1
+    - metal
+    - avatar-assets-v1
+    - lam-photo-preparation-mlx-v1
+    - video-codecs
+    - lam-phonetic-checkpoint-v1
+  python: '>=3.11,<3.12'
+permissions:
+  network:
+    outbound: false
+  model_weights:
+    huggingface_cache: read
+    reason: Read Host-selected immutable LAM primary, photo-preparation and phonetic
+      checkpoints.
+  accelerator:
+    metal: true
+    reason: Native FP32 LAM reconstruction and Gaussian rendering.
+compatibility:
+  os:
+  - macos
+  architectures:
+  - arm64
+  minimum_os_version: '26.2'
+health:
+  path: /health
+  startup_timeout_seconds: 120
+restart:
+  max_attempts: 2
+  base_delay_seconds: 2
+tools: []

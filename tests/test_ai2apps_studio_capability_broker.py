@@ -885,6 +885,8 @@ def test_catalog_probe_reports_declaration_without_creating_mount(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_catalog_endpoint_probes_every_installed_package_mini_app(monkeypatch):
+    from ai2apps.api.studio_mini_apps import BUILTIN_MINI_APPS
+    monkeypatch.setitem(BUILTIN_MINI_APPS, STUDIO_ID, ())
     runtime = _runtime(extension_manager=CatalogExtensionManager())
     monkeypatch.setattr(
         "ai2apps.studio.capability_broker.list_package_models",

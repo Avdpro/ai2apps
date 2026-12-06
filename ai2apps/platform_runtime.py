@@ -548,6 +548,8 @@ class PlatformRuntime:
             await self.knowledge_package_runtime.shutdown()
         if self.studio_jobs is not None:
             await self.studio_jobs.shutdown()
+        if getattr(self, "avatar_workspace", None) is not None:
+            await self.avatar_workspace.shutdown()
         if self.video_tasks is not None:
             await self.video_tasks.shutdown()
         if self.readaloud_tasks is not None:

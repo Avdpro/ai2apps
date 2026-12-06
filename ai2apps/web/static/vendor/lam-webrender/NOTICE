@@ -1,0 +1,1 @@
+LAM_WebRender 12174e944957fc6445f235c5e0ff7e3e16ba209a, gaussian-splat-renderer-for-lam 0.0.9-alpha.1. Local change: transparent WebGL context for body compositing. Template rig and animation from official p2-1 sample. https://github.com/aigc3d/LAM_WebRender

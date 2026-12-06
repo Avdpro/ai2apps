@@ -46,6 +46,9 @@ logger = logging.getLogger(__name__)
 PROTOCOL = "ai2apps-model-worker/v1"
 OPERATIONS = {
     "depth_estimation": "/v1/images/depth",
+    "avatar_reconstruction": "/v1/avatars/reconstructions",
+    "avatar_animation": "/v1/avatars/animations",
+    "avatar_live": "/v1/avatars/live",
     "embeddings": "/v1/embeddings",
     "chat_completions": "/v1/chat/completions",
     "responses": "/v1/responses",
@@ -344,6 +347,15 @@ async def _maybe_call(target: Any, name: str) -> None:
 def create_app(config_path: str | Path, *, token: str | None = None) -> FastAPI:
     config = _load_config(Path(config_path))
     context = _context(config)
+    from .avatar_controls import validate_declaration
+    control_catalogues={}
+    for model in context.models:
+        declaration=model.get('metadata',{}).get('avatar',{}).get('realtime_controls')
+        if declaration is not None:
+            frozen=json.loads(json.dumps(validate_declaration(declaration),allow_nan=False))
+            for alias in {model.get('id'),model.get('upstream_id')}-{None}:
+                if alias in control_catalogues:raise ModelWorkerConfigurationError('Ambiguous avatar control model alias')
+                control_catalogues[alias]=frozen
     expected_token = (
         token if token is not None else os.environ.get("AI2APPS_MODEL_WORKER_TOKEN")
     )
@@ -398,6 +410,7 @@ def create_app(config_path: str | Path, *, token: str | None = None) -> FastAPI:
                     "id": model.get("upstream_id", model.get("id")),
                     "object": "model",
                     "owned_by": context.service_id,
+                    **({'avatar_controls':control_catalogues[model['id']]} if model.get('id') in control_catalogues else {}),
                 }
                 for model in context.models
                 if model.get("model_type") != "component"
@@ -435,6 +448,41 @@ def create_app(config_path: str | Path, *, token: str | None = None) -> FastAPI:
             ),
             "engine_stats": engine_stats,
         }
+
+    @app.post('/v1/control/avatar-controls')
+    async def avatar_control_input(request: Request):
+        record=state['requests'].get(request.headers.get('x-avatar-request',''))
+        if not record or record.get('operation')!='avatar_live' or record.get('status')!='running' or record.get('cancel_requested'):raise HTTPException(409,'Avatar stream is not active')
+        try:sequence=int(request.headers.get('x-avatar-sequence',''))
+        except ValueError:raise HTTPException(422,'Invalid control sequence') from None
+        raw=bytearray()
+        async for chunk in request.stream():
+            raw.extend(chunk)
+            if len(raw)>4096:raise HTTPException(413,'Avatar control is too large')
+        try:value=json.loads(raw)
+        except (ValueError,TypeError):raise HTTPException(422,'Invalid avatar control JSON') from None
+        declaration=control_catalogues.get(record.get('model'))
+        if declaration is None:raise HTTPException(409,'Model does not declare realtime avatar controls')
+        from .avatar_controls import apply_control
+        return await apply_control(state['adapter'],record,declaration,sequence,value)
+
+    @app.post("/v1/control/avatar-audio")
+    async def avatar_audio_input(request: Request):
+        identifier=request.headers.get('x-avatar-request','')
+        record=state['requests'].get(identifier)
+        if not record or record.get('operation')!='avatar_live' or record.get('avatar_driver')!='phonetic' or record.get('status')!='running' or record.get('cancel_requested'):
+            raise HTTPException(409,'Avatar stream is not active')
+        try:sequence=int(request.headers.get('x-avatar-sequence',''))
+        except ValueError:raise HTTPException(422,'Invalid audio sequence') from None
+        if sequence<0:raise HTTPException(422,'Invalid audio sequence')
+        data=bytearray()
+        async for chunk in request.stream():
+            data.extend(chunk)
+            if len(data)>640:raise HTTPException(413,'Audio packet is too large')
+        if len(data)!=640:raise HTTPException(422,'Expected 20 ms mono PCM16 at 16 kHz')
+        handler=getattr(state['adapter'],'push_avatar_audio',None)
+        if not callable(handler):raise HTTPException(409,'Realtime avatar input is not supported')
+        return handler(identifier,sequence,bytes(data))
 
     @app.post("/v1/control/engine-boost")
     async def engine_boost(request: Request):
@@ -595,6 +643,14 @@ def create_app(config_path: str | Path, *, token: str | None = None) -> FastAPI:
                 code="model_not_callable",
                 status_code=400,
             )
+        if operation in {"avatar_reconstruction", "avatar_animation", "avatar_live"}:
+            from .avatar import validate_avatar_request
+            try:
+                payload = validate_avatar_request(operation, payload, parts, context.models)
+                if operation=='avatar_live':record['avatar_driver']=payload.get('driver','idle')
+            except ModelWorkerError:
+                shutil.rmtree(request_root, ignore_errors=True)
+                raise
         if operation == "depth_estimation":
             from .depth_estimation import validate_depth_estimation
             try:

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title data-i18n="gaussianTitle">Gaussian 3D Avatar</title><link rel="stylesheet" href="avatar.css?v=preview-pose-v2"><script defer src="locales.js?v=refinement-v2"></script><script defer src="workspace-locales.js?v=lam-web-2"></script><script defer src="i18n.js?v=audio-v1"></script><script defer src="gaussian-bridge.js?v=lam-web-2"></script><link rel="stylesheet" href="asset_slot.css?v=preview-pose-v2"><script defer src="asset_slot.js?v=preview-pose-v2"></script><script defer src="avatar-workspace.js?v=lam-web-2"></script><script defer src="pose-preparation.js?v=pose-v2"></script><script defer src="gesture-workspace.js?v=gesture-v1"></script></head>
+<body><main><nav class="avatar-workspace-tabs" role="tablist" aria-label="Talking Portrait modes" data-i18n-aria-label="workspaceModes">
+<button type="button" role="tab" id="workspace-tab-assets" aria-controls="workspace-assets" aria-selected="false" tabindex="-1" data-i18n="workspaceAssets">Create avatar</button>
+<button type="button" role="tab" id="workspace-tab-video" aria-controls="workspace-video" aria-selected="true" data-i18n="workspaceVideo">Generate video</button>
+<button type="button" role="tab" id="workspace-tab-live" aria-controls="workspace-live" aria-selected="false" tabindex="-1" data-i18n="workspaceLive">Live output</button>
+</nav>
+<p id="workspace-status" role="status" aria-live="polite"></p>
+<p id="asset-selection" class="avatar-selection" data-i18n="workspaceNoSelection">Select a saved avatar in Create avatar.</p>
+<section id="workspace-assets" role="tabpanel" aria-labelledby="workspace-tab-assets" hidden>
+<section id="asset-list-page">
+<div class="actions"><button type="button" id="asset-new" data-i18n="workspaceNew">Create new avatar</button><button type="button" id="asset-import" data-i18n="workspaceImport">Import avatar asset</button><input id="asset-bundle" type="file" accept=".avatar,.zip,application/zip,application/vnd.ai2apps.avatar+zip" hidden></div>
+<div class="avatar-library-header"><strong data-i18n="workspaceLibrary">Your avatars</strong><button type="button" id="asset-refresh" data-i18n="workspaceRefresh">Refresh avatars</button></div>
+<p id="asset-empty" data-i18n="workspaceEmpty">No saved avatars yet.</p><div id="asset-library" class="avatar-library"></div>
+</section>
+<section id="asset-create-page" hidden><button type="button" id="asset-create-back" data-i18n="workspaceBack">Back to avatars</button><h2 data-i18n="workspaceNew">Create new avatar</h2>
+<label for="asset-name" data-i18n="workspaceAssetName">Avatar name</label><input id="asset-name" type="text" maxlength="120" autocomplete="off">
+<label for="asset-photo" data-i18n="workspacePhoto">Source portrait</label>
+<div id="asset-photo-slot">
+<input id="asset-photo" type="file" accept="image/png,image/jpeg,image/webp">
+<img id="asset-photo-preview" alt="Selected source portrait" data-i18n-alt="workspaceAssetPreview" hidden>
+<span data-slot-empty><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg><strong data-i18n="dropPortrait">Drop a portrait image</strong><small data-i18n="portraitSources">Finder · Gallery · Image Output</small></span>
+<span data-slot-filled hidden></span><button id="asset-photo-clear" type="button" data-i18n-aria-label="remove" aria-label="Remove" hidden>×</button>
+</div>
+<p data-i18n="workspacePhotoHint">Choose one person’s portrait.</p>
+<fieldset id="asset-pose-editor"><label class="refinement-toggle"><input id="asset-pose-enable" type="checkbox"><span data-pose="enable"></span></label>
+<div id="asset-pose-fields" hidden><p data-pose="hint"></p><label for="asset-pose-model" data-pose="model"></label><select id="asset-pose-model"></select><p id="asset-pose-billing"></p><div class="actions"><button id="asset-pose-generate" type="button" data-pose="generate"></button><button id="asset-pose-recover" type="button" hidden data-pose="recover"></button><button id="asset-pose-publish" type="button" hidden data-pose="publish"></button><button id="asset-pose-cancel" type="button" hidden data-pose="cancel"></button></div><p id="asset-pose-status" role="status"></p><img id="asset-pose-result" class="avatar-source-preview" alt="Prepared reference" hidden><label class="refinement-toggle"><input id="asset-pose-confirm" type="checkbox" disabled><span data-pose="confirm"></span></label></div></fieldset>
+<label for="asset-provider" data-i18n="workspaceProvider">Reconstruction model</label><select id="asset-provider" disabled></select><button id="asset-configure" type="button" disabled data-i18n="workspaceConfigure">Configure environment</button>
+<p data-i18n="workspaceBodyHint">The current asset contains a head reconstruction.</p>
+<div class="actions"><button type="button" id="asset-create" disabled data-i18n="workspaceCreate">Create avatar asset</button><button type="button" id="asset-reset" hidden data-i18n="workspaceReset">Choose another photo</button></div>
+</section><section id="asset-detail-page" hidden>
+<button type="button" id="asset-detail-back" data-i18n="workspaceBack">Back to avatars</button><h2 id="asset-detail-title"></h2>
+<label for="asset-detail-name" data-i18n="workspaceAssetName">Avatar name</label><input id="asset-detail-name" maxlength="120" autocomplete="off"><button type="button" id="asset-rename" data-i18n="workspaceRename">Save name</button>
+<dl id="asset-detail-status" class="avatar-detail-status"></dl>
+<p id="asset-detail-error" role="status"></p>
+<fieldset id="asset-detail-controls"><legend data-i18n="workspacePreviewControls">Preview controls</legend>
+<label for="asset-detail-expression" data-i18n="workspaceExpression">Expression</label><select id="asset-detail-expression"></select>
+<label for="asset-detail-intensity" data-i18n="workspaceIntensity">Expression strength</label><input id="asset-detail-intensity" type="range" min="0" max="1" step="0.05" value="0.6">
+<label class="refinement-toggle"><input type="checkbox" id="asset-detail-blink" checked><span data-i18n="workspaceBlink">Natural blinking</span></label>
+<label class="refinement-toggle"><input type="checkbox" id="asset-detail-nod" checked><span data-i18n="workspaceNod">Small head movements</span></label>
+<p data-i18n="workspaceWebMotionHint">Blink and nod animate the preview. Turn the head independently of gaze.</p>
+<label for="asset-detail-turn" data-i18n="workspaceHeadTurn">Turn head</label><input id="asset-detail-turn" type="range" min="-25" max="25" step="1" value="0">
+<label for="asset-detail-look-x" data-i18n="workspaceLookX">Look left / right</label><input id="asset-detail-look-x" type="range" min="-1" max="1" step="0.1" value="0">
+<label for="asset-detail-look-y" data-i18n="workspaceLookY">Look up / down</label><input id="asset-detail-look-y" type="range" min="-1" max="1" step="0.1" value="0">
+<div class="actions"><button type="button" id="asset-preview-start" data-i18n="workspacePreviewStart">Start animated preview</button><button type="button" id="asset-preview-stop" data-i18n="workspacePreviewStop">Stop preview</button><button type="button" id="asset-detail-defaults" data-i18n="workspaceDefaults">Restore defaults</button></div>
+<p id="asset-preview-compat"></p><p id="asset-preview-status" role="status"></p><p data-i18n="workspacePreviewHint">Preview uses the installed local model without microphone or virtual camera. Look targets return to center after release.</p>
+</fieldset>
+
+<button type="button" id="asset-rebuild" disabled data-i18n="workspaceRebuild">Rebuild from saved photo</button>
+<button type="button" id="asset-use-video" disabled data-i18n="workspaceUseVideo">Use avatar for video</button>
+
+<details id="gesture-materials"><summary data-i18n="workspaceGestures">Optional body gestures</summary>
+<p data-i18n="workspaceGesturesHint">Review generated gestures in shared Output. Keep head, torso and shoulders fixed; hands must not cover the face.</p>
+<button type="button" id="gesture-refresh" data-i18n="workspaceGesturesRefresh">Load / refresh gestures</button>
+<label for="gesture-model" data-i18n="workspaceGesturesModel">Video model</label><select id="gesture-model"></select>
+<label for="gesture-action" data-i18n="workspaceGesturesAction">Gesture</label><select id="gesture-action"></select>
+<button type="button" id="gesture-generate" data-i18n="workspaceGesturesGenerate">Generate / configure video model</button>
+<p id="gesture-status" role="status"></p><div id="gesture-library"></div>
+</details>
+</section>
+<details id="system-avatar-assets"><summary data-i18n="aapAssets">System avatars</summary>
+<p data-i18n="aapHint">Register an avatar, then explicitly allow other Apps to use it. Resource import does not accept model licenses.</p>
+<label><input id="aap-rights" type="checkbox"><span data-i18n="aapRights">I have the right to use this asset</span></label>
+<label><input id="aap-consumer" type="checkbox"><span data-i18n="aapAllowBuzz">Allow Buzz to use this avatar</span></label>
+<button id="aap-register" type="button" data-i18n="aapRegister">Register selected avatar</button>
+<label><span data-i18n="aapImportFile">Avatar asset file</span><input id="aap-file" type="file" accept=".avatar,.zip"></label><button id="aap-import" type="button" data-i18n="aapImport">Import and register</button>
+<button id="aap-refresh" type="button" data-i18n="aapRefresh">Refresh system avatars</button><p id="aap-status" role="status"></p><div id="aap-assets"></div></details>
+</section>
+<section id="workspace-live" role="tabpanel" aria-labelledby="workspace-tab-live" hidden>
+<fieldset class="avatar-device-setup"><legend data-i18n="workspaceDevices">Meeting camera and microphone</legend>
+<p id="live-device-status" role="status" data-i18n="workspaceDevicesCheck">Check virtual devices before starting.</p>
+<div class="actions"><button type="button" id="live-device-check" data-i18n="workspaceDevicesCheckButton">Check devices</button><button type="button" id="live-device-setup" data-i18n="workspaceDevicesSetup">Install / enable devices</button></div>
+<label class="refinement-toggle"><input id="live-device-use" type="checkbox"><span data-i18n="workspaceDevicesUse">Send to AI2Apps Camera / Microphone</span></label>
+<p data-i18n="workspaceDevicesHint">Select AI2Apps Camera and AI2Apps Microphone in your meeting app. No OBS or BlackHole setup is needed. With voice synchronization off, select your real microphone instead.</p>
+</fieldset>
+<label for="live-provider" data-i18n="workspaceLiveProvider">Live renderer</label><select id="live-provider" disabled></select><button id="live-configure" type="button" disabled data-i18n="workspaceConfigure">Configure environment</button>
+<label for="live-background" data-i18n="workspaceBackground">Output background</label><select id="live-background"><option value="green" data-i18n="workspaceGreen">Green screen</option><option value="black" data-i18n="workspaceBlack">Black</option><option value="white" data-i18n="workspaceWhite">White</option></select>
+<label for="live-canvas" data-i18n="workspaceCanvas">Camera canvas</label><select id="live-canvas"><option value="4:3">4:3 · 960×720</option><option value="16:9">16:9 · 1280×720</option><option value="9:16">9:16 · 720×1280</option><option value="1:1">1:1 · 720×720</option></select>
+<label for="live-background-file" data-i18n="workspaceBackgroundFile">Background image / video</label><input id="live-background-file" type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm"><p id="live-background-name" role="status"></p><button id="live-background-clear" type="button" data-i18n="workspaceBackgroundClear">Use solid background</button><p data-i18n="workspaceBackgroundHint">Video loops silently. Up to 120 seconds / 200 MiB.</p>
+<label for="live-smoothing" data-i18n="workspaceSmoothing">Mouth smoothing</label><select id="live-smoothing"><option value="off" data-i18n="workspaceSmoothingOff">Off</option><option value="low" selected data-i18n="workspaceSmoothingLow">Low</option><option value="medium" data-i18n="workspaceSmoothingMedium">Medium</option><option value="high" data-i18n="workspaceSmoothingHigh">High</option></select>
+<label class="refinement-toggle"><input type="checkbox" id="live-audio" checked><span data-i18n="workspaceLiveAudio">Microphone-driven mouth</span></label>
+<label for="live-refiner" data-i18n="workspaceMouthMode">Lip-sync model</label><select id="live-refiner"></select><button type="button" id="live-lip-configure" data-i18n="workspaceConfigure">Configure environment</button><p data-i18n="workspaceLiveExpressionHint">Live uses the expression selected in Generate video.</p>
+<label id="live-speech-nod-label" class="refinement-toggle" hidden><input type="checkbox" id="live-speech-nod"><span data-i18n="workspaceSpeechNod">Speech emphasis nodding</span></label>
+<label id="live-sync-label" class="refinement-toggle"><input type="checkbox" id="live-sync-audio" checked><span data-i18n="workspaceSyncAudio">Delay voice to match the avatar</span></label>
+<label for="live-buffer" data-i18n="workspaceLiveBuffer">Additional playback buffer (ms)</label><input id="live-buffer" type="number" min="0" max="5000" step="20" value="120">
+<label for="live-gesture" data-i18n="workspaceGesturesSaved">Saved body gesture</label><select id="live-gesture"></select><button type="button" id="live-gesture-play" data-i18n="workspaceGesturesPlay">Play gesture once</button>
+<p id="live-idle-note" data-i18n="workspaceIdleNote"></p>
+<div class="actions"><button type="button" id="live-start" disabled data-i18n="workspaceStart">Start local video output</button><button type="button" id="live-stop" disabled data-i18n="workspaceStop">Stop video output</button><button type="button" id="live-window" disabled data-i18n="workspaceLiveWindow">Open separate window</button><button type="button" id="live-output" disabled data-i18n="workspaceOutput">Copy OBS source address</button></div>
+<input id="live-output-address" type="text" readonly hidden aria-label="Read-only OBS source address" data-i18n-aria-label="workspaceOutputAddress">
+<p id="live-status" role="status" aria-live="polite" data-i18n="workspaceLiveStopped">Video output stopped.</p>
+<img id="live-preview" class="avatar-live-preview" alt="Live avatar preview" data-i18n-alt="workspaceLivePreview" hidden>
+<p data-i18n="workspaceLiveBackground">Switching Mini-Apps does not stop this session.</p>
+</section>
+<section id="workspace-video" role="tabpanel" aria-labelledby="workspace-tab-video">
+<input id="video-input-mode" type="hidden" value="asset">
+<form id="asset-video-form">
+<p data-i18n="workspaceAssetVideoHint">Render the saved avatar, then align its mouth to your audio.</p>
+<label for="asset-video-renderer" data-i18n="workspaceAnimationRenderer">Avatar renderer</label><select id="asset-video-renderer"></select>
+<label for="asset-video-refiner" data-i18n="refinementModel">Lip-sync model</label><select id="asset-video-refiner"></select><button id="asset-video-configure" type="button" disabled data-i18n="workspaceConfigure">Configure environment</button>
+<label for="asset-video-audio" data-i18n="speech">Driving audio</label><input id="asset-video-audio" type="file" accept="audio/*"><p id="asset-video-audio-name"></p><audio id="asset-video-audio-preview" data-i18n-aria-label="previewAudio" aria-label="Preview audio" controls preload="metadata" hidden></audio>
+<label for="asset-video-framing" data-i18n="workspaceFraming">Framing</label><select id="asset-video-framing"><option value="body" data-i18n="workspaceBodyFrame">Head and original body</option><option value="head" data-i18n="workspaceHeadFrame">Head only</option></select>
+<label for="asset-video-expression" data-i18n="workspaceExpression">Expression</label><select id="asset-video-expression"><option value="neutral" data-i18n="workspaceNeutral">Neutral</option><option value="smile" data-i18n="workspaceSmile">Smile</option><option value="laugh" data-i18n="workspaceLaugh">Laughing expression</option><option value="angry" data-i18n="workspaceAngry">Angry</option><option value="sad" data-i18n="workspaceSad">Sad</option><option value="asking" data-i18n="workspaceAsking">Asking</option></select>
+<label for="asset-video-intensity" data-i18n="workspaceIntensity">Expression strength</label><output id="asset-video-intensity-value" for="asset-video-intensity">60%</output><input id="asset-video-intensity" type="range" min="0" max="1" step="0.05" value="0.6">
+<label class="refinement-toggle"><input id="asset-video-blink" type="checkbox" checked><span data-i18n="workspaceBlink">Natural blinking</span></label>
+<label class="refinement-toggle"><input id="asset-video-nod" type="checkbox" checked><span data-i18n="workspaceNod">Small head movements</span></label>
+<p data-i18n="workspaceExpressionHint">Audio controls the mouth; lip-sync may soften the selected expression.</p>
+<label for="asset-video-background" data-i18n="workspaceBackground">Output background</label><select id="asset-video-background"><option value="white" data-i18n="workspaceWhite">White</option><option value="green" data-i18n="workspaceGreen">Green screen</option><option value="black" data-i18n="workspaceBlack">Black</option></select>
+<p id="asset-video-limits" data-i18n="workspaceAssetVideoLimits">512 × 512 · 25 fps · 0.2–60 seconds · original audio</p>
+<button id="asset-video-submit" type="submit" disabled data-i18n="generate">Generate video</button><button id="asset-video-cancel" type="button" disabled data-i18n="cancel">Stop generation</button><button id="asset-video-retry" type="button" disabled data-i18n="retry">Retry task</button><p id="asset-video-status" role="status" aria-live="polite"></p>
+</form></section><dialog id="asset-delete-dialog"><form method="dialog"><p id="asset-delete-message"></p><button value="cancel" data-i18n="workspaceCancel">Cancel</button><button value="delete" data-i18n="workspaceDelete">Delete</button></form></dialog></main></body></html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+<script defer src="package_mini_chat.js"></script><script defer src="photo-speaking.chat.js"></script>

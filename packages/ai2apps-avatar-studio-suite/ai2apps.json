@@ -3,9 +3,9 @@
   "package": {
     "id": "ai2apps/avatar-studio-suite",
     "type": "app",
-    "version": "0.1.4",
+    "version": "0.2.7",
     "displayName": "Avatar Studio Suite",
-    "description": "Local talking portrait Mini-App."
+    "description": "Create reusable avatar assets, talking videos and local live output."
   },
   "compatibility": {
     "ai2apps": ">=0.1.0 <2.0.0",
@@ -72,7 +72,7 @@
             }
           ]
         },
-        "scope": "Requires a Desktop host implementing these declared AaAT exports. UI bridge edits drafts only; execution uses host-owned durable tasks and shared output.",
+        "scope": "Package-owned signed AaAT declarations bind to versioned native Host SDK protocols. Requires a host supporting ai2apps.mini-app-host-exports/v1; no catalog-only execution. Native tasks and shared Output remain host-owned.",
         "processing": "local",
         "pricing": "unknown",
         "localizations": {
@@ -84,6 +84,46 @@
             "displayName": "照片说话",
             "description": "选择人像和音频开始生成。"
           }
+        }
+      },
+      {
+        "kind": "mini-app",
+        "identity": "ai2apps.avatar.gaussian3d",
+        "provides": [
+          "avatar.workspace"
+        ],
+        "tasks": [
+          "Gaussian 3D Avatar",
+          "高斯3D数字人"
+        ],
+        "inputTypes": [
+          "audio",
+          "image"
+        ],
+        "outputTypes": [
+          "video"
+        ],
+        "requirements": {
+          "capabilities": [
+            "avatar.workspace"
+          ]
+        },
+        "scope": "Package-owned Gaussian avatar workspace, exposed in Imagine Studio and Video Studio; assets are actor/installation-owned and outputs remain in the invoking Studio.",
+        "processing": "local",
+        "pricing": "unknown",
+        "localizations": {
+          "en": {
+            "displayName": "Gaussian 3D Avatar",
+            "description": "Create, preview and control reusable LAM Gaussian 3D avatars."
+          },
+          "zh": {
+            "displayName": "高斯3D数字人",
+            "description": "制作、预览和控制可复用的 LAM 数字人资产。"
+          }
+        },
+        "agent": {
+          "mode": "ui-only",
+          "exports": []
         }
       }
     ]

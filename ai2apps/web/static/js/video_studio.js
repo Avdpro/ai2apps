@@ -307,7 +307,31 @@
         isFavorite(id) { return this.favoriteMiniApps.includes(id); },
         toggleFavorite(id) { this.favoriteMiniApps = this.isFavorite(id) ? this.favoriteMiniApps.filter(value => value !== id) : [...this.favoriteMiniApps, id]; try { localStorage.setItem('ai2apps.video-studio.favorites', JSON.stringify(this.favoriteMiniApps)); } catch (_) {} },
         miniAppStatusLabel(ready) { const zh = document.documentElement.lang.startsWith('zh'); return ready ? (zh ? '可用 · 切换收藏' : 'Available · Toggle favorite') : (zh ? '需要下载依赖' : 'Dependencies need download'); },
+        avatarPreviewUrl:'',avatarPreviewActive:false,avatarPreviewLoading:false,avatarPreviewError:'',avatarPreviewMount:null,avatarPreviewHandler:null,
+        handleAvatarPreview(event) {
+            const detail=event?.detail;
+            if(detail?.studioId!==APP_ID)return;
+            if(detail.clear){
+                if(this.avatarPreviewMount!==detail.mountId)return;
+                if(this.avatarPreviewUrl)URL.revokeObjectURL(this.avatarPreviewUrl);
+                this.avatarPreviewUrl='';this.avatarPreviewMount=null;this.avatarPreviewActive=false;this.avatarPreviewLoading=false;this.avatarPreviewError='';
+                return;
+            }
+            if(this.avatarPreviewMount&&this.avatarPreviewMount!==detail.mountId&&!detail.activate)return;
+            if(detail.activate){this.avatarPreviewMount=detail.mountId;this.avatarPreviewActive=true;this.rightCollapsed=false;}
+            if(detail.blob instanceof Blob){
+                const previous=this.avatarPreviewUrl;
+                this.avatarPreviewUrl=URL.createObjectURL(detail.blob);this.avatarPreviewMount=detail.mountId;
+                if(previous)URL.revokeObjectURL(previous);
+            }
+            if(typeof detail.loading==='boolean')this.avatarPreviewLoading=detail.loading;
+            if(typeof detail.error==='string')this.avatarPreviewError=detail.error;
+        },
         async init() {
+            this.avatarPreviewHandler=event=>this.handleAvatarPreview(event);
+            window.addEventListener('ai2apps:studio-avatar-preview',this.avatarPreviewHandler);
+            const retainedPreview=window.AI2AppsStudioMiniApps?.avatarPreviewSnapshot(APP_ID);
+            if(retainedPreview)this.handleAvatarPreview({detail:retainedPreview});
             try { const saved = JSON.parse(localStorage.getItem('ai2apps.video-studio.favorites') || '[]'); this.favoriteMiniApps = Array.isArray(saved) ? saved : []; } catch (_) {}
             this.clientEnvironment = this.$root?.dataset?.clientEnvironment || 'browser';
             if(!this.mobileViewport)this.restoreShellState();
@@ -362,6 +386,8 @@
             window.addEventListener('beforeunload', () => this.cleanup(), { once: true });
         },
         cleanup() {
+            window.removeEventListener('ai2apps:studio-avatar-preview',this.avatarPreviewHandler);if(this.avatarPreviewUrl)URL.revokeObjectURL(this.avatarPreviewUrl);
+
             if (this.pollTimer) clearInterval(this.pollTimer);
             if (this.composerRaf) cancelAnimationFrame(this.composerRaf);
             if (this.composerSaveTimer) clearTimeout(this.composerSaveTimer);
